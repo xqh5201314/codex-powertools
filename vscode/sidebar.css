@@ -1,0 +1,47 @@
+/* VS Code's narrow side panel already provides padding. */
+:host{
+  --bg:var(--vscode-editorWidget-background,#fff);
+  --ink:var(--vscode-editorWidget-foreground,var(--vscode-foreground,#222));
+  --line:var(--vscode-widget-border,#dedede);
+  font-family:var(--vscode-font-family,system-ui,sans-serif)
+}
+:host([data-dark]){--bg:var(--vscode-editorWidget-background,#202124);--ink:var(--vscode-foreground,#eee);--line:var(--vscode-widget-border,#404043)}
+.drawer{top:6px;bottom:6px;right:5px;width:min(396px,calc(100vw - 10px));border-radius:11px}
+.rail{gap:7px}
+.rail .indicator{height:24px;font-size:12px;padding-inline:3px}
+.rail.narrow .indicator{font-size:11px}
+.rail .ring,.rail .meter{width:13px;height:13px}
+.rail .meter{border-width:1.4px}
+.peek{width:min(300px,calc(100vw - 16px));font-size:12px}
+.btns{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.btns .mini{font-size:11px;line-height:1.45}
+@media(max-width:475px) {
+  .body,.find{padding-inline:11px}.tabs{padding-inline:7px}.header{padding:8px 11px}
+  .quotas{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .quota{gap:6px;padding:9px 7px}.quota .ring{width:38px;height:38px}
+  .quota .ring b{width:31px;height:31px;font-size:10px}
+  .pair,.peek,.legend,.footer,.sub{font-size:11.5px}
+  .turn .spread,.turn .row,.row{flex-wrap:wrap;gap:5px}
+  section{padding:12px 0}
+}
+@media(max-width:340px){
+  .quotas{grid-template-columns:1fr}.tabs button svg{display:none}
+  .picker button{font-size:10px;padding:3px 4px}.stats .value{font-size:15px}
+  .body{padding-inline:8px}
+}
+@media(max-width:205px) {
+  .rail .unit,.rail .pulse{display:none}
+  .rail .indicator{font-size:10.5px;gap:3px;padding-inline:1px}
+  .rail.floating{gap:4px;padding-inline:3px}
+  .peek{padding:7px}.legend{grid-template-columns:1fr auto}.legend .key{grid-column:1/-1}
+  .spread{flex-wrap:wrap;gap:3px}
+  .tabs{overflow-x:auto}.tabs button{padding-inline:3px}
+}
+.rail.narrow .indicator{gap:3px;padding-inline:2px}
+/* Keep renderer changes isolated from Codex's own virtualized transcript. */
+:host{contain:layout style paint;overflow-anchor:none}
+.drawer,.body,.peek{overflow-anchor:none;scroll-behavior:auto}
+.body,.peek{overscroll-behavior:contain;scrollbar-gutter:stable;min-height:0}
+:host([data-compact]) .body section{padding-block:8px}
+:host([data-compact]) :is(.turn,.item){padding-block:6px}
+

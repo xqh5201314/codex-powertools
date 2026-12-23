@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -eu
+here="$(cd -- "$(dirname -- "$0")" && pwd)"
+resources="$HOME/.local/opt/chatgpt/usr/lib/chatgpt/resources"
+node_path="${CPT_NODE:-$resources/node}"
+if [ ! -x "$node_path" ]; then node_path="$(command -v node || true)"; fi
+if [ -z "$node_path" ]; then
+  echo '未找到 Node.js。请使用桌面版附带的运行时或指定 CPT_NODE（需要 Node.js 24）。' >&2
+  exit 1
+fi
+export CPT_APP="${CPT_APP:-$HOME/.local/bin/chatgpt}"
+export CPT_CLI="${CPT_CLI:-$resources/codex}"
+if [ "${1:-}" = "--test" ]; then
+  shift
+  exec "$node_path" --disable-warning=ExperimentalWarning "$here/tests/core.test.mjs" "$@"
+fi
+# The system launcher checks every executable inside the live installation.
+# Give its existing pending-update step the first turn, before starting its Node.
+case "${1:-}" in
+  ""|--desktop|--debug)
+    if [ "$CPT_APP" = "$HOME/.local/bin/chatgpt" ] &&
+       [ -x "$HOME/.local/bin/chatgpt-update" ] &&
+       [ -d "$HOME/.local/opt/.chatgpt-updater/pending" ] &&
+       grep -qF 'chatgpt-update" --apply' "$CPT_APP"; then
+      "$HOME/.local/bin/chatgpt-update" --apply || echo '未应用待更新版本，继续使用原启动器。' >&2
+    fi
+    ;;
+esac
+exec "$node_path" --disable-warning=ExperimentalWarning "$here/main.mjs" "$@"

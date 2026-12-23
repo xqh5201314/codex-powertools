@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+node_modules/
+.DS_Store
+.env
+.env.*
+*.log
+*.sqlite*
+*.jsonl*
+*.tmp
+*.bak
+.vscode/
+.codex/
+backups/
+ghconfig/

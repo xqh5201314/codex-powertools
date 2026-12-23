@@ -1,0 +1,33 @@
+{
+  "name": "codex-powertools-adapter",
+  "publisher": "local-tools",
+  "displayName": "Codex Powertools · 自动适配",
+  "description": "为本机 Codex 输入框添加上下文和速度统计，更新时按版本备份、检查兼容性并重新适配。",
+  "version": "1.1.0",
+  "engines": { "vscode": "^1.100.0" },
+  "main": "./extension.cjs",
+  "categories": ["Other"],
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "codexPowertools.adaptNow", "title": "检查并适配当前 Codex", "category": "Codex Powertools" },
+      { "command": "codexPowertools.restore", "title": "还原当前 Codex 并关闭自动适配", "category": "Codex Powertools" }
+    ],
+    "configuration": {
+      "title": "Codex Powertools",
+      "properties": {
+        "codexPowertools.autoAdapt": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "启动 VS Code 或更新官方 Codex 扩展时，按版本备份并适配已识别的本机扩展文件。遇到不兼容版本会提示，窗口不会自动重载。"
+        }
+      }
+    }
+  }
+}

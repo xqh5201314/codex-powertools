@@ -1,0 +1,41 @@
+/* Limit layout rules to visible messages and the active writing area. */
+:root[data-cpt-theme="spruce"]{--cpt-accent:#0b866e;--cpt-wash:#edf7f4;--cpt-ink:#1b3731;--cpt-box:#fafffe}
+:root[data-cpt-theme="paper"]{--cpt-accent:#a05b2f;--cpt-wash:#faf3e6;--cpt-ink:#493726;--cpt-box:#fffaf2}
+:root[data-cpt-theme="night"]{--cpt-accent:#81c3fa;--cpt-wash:#131c2a;--cpt-ink:#e1ebfa;--cpt-box:#1e2a3b}
+:root[data-cpt-theme="system"]{--cpt-accent:var(--color-accent,#25987c)}
+:root[data-cpt-theme]:not([data-cpt-theme="system"]) :is([data-cpt-conversation],[data-cpt-composer]) {
+  --color-token-foreground:var(--cpt-ink);
+  --color-token-description-foreground:color-mix(in srgb,var(--cpt-ink) 72%,transparent);
+  --color-token-main-surface-primary:var(--cpt-wash);
+  --color-token-main-surface-secondary:var(--cpt-box);
+  --color-token-side-bar-background:var(--cpt-wash);
+  --color-token-input-background:var(--cpt-box);
+  --color-token-input-foreground:var(--cpt-ink);
+  --color-token-text-link-foreground:var(--cpt-accent);
+  color:var(--cpt-ink) !important;
+  background-color:var(--cpt-wash) !important;
+}
+:root[data-cpt-theme]:not([data-cpt-theme="system"]) :is([data-cpt-composer],[data-cpt-editor]){
+  background:var(--cpt-box) !important;color:var(--cpt-ink) !important;
+  caret-color:var(--cpt-accent);
+}
+:root[data-cpt-theme]:not([data-cpt-theme="system"]) :is(.markdown,.markdown-body,[class*="markdown_"],[data-message-author-role="assistant"],[data-testid="assistant-message"]) {
+  color:var(--cpt-ink) !important;
+}
+:root[data-cpt-theme]:not([data-cpt-theme="system"]) [data-cpt-conversation] a {color:var(--cpt-accent)}
+:root[data-cpt-compact] :is(.markdown,.markdown-body,[class*="markdown_"],[data-message-author-role],[data-testid$="-message"]) :is(p,li,blockquote):not(pre *) {
+  line-height:1.46 !important;margin-block:.24em !important;
+}
+:root[data-cpt-compact] :is(.markdown,.markdown-body,[class*="markdown_"],[data-message-author-role]) :is(h1,h2,h3,h4,ul,ol,pre) {
+  margin-block:.54em !important;
+}
+:root[data-cpt-compact] :is([data-turn-id],[data-testid="conversation-turn"],[data-message-author-role]) {
+  padding-block:4px !important;row-gap:5px !important;
+}
+:root[data-cpt-bubbles] :is([data-message-author-role="user"],[data-testid="user-message"],[data-testid="user-message-bubble"],.user-message-bubble) {
+  background:color-mix(in srgb,var(--cpt-accent) 10%,transparent) !important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cpt-accent) 22%,transparent);
+  border-radius:13px;padding:8px 12px;
+}
+:root[data-cpt-bar] [data-cpt-composer] {margin-top:38px !important}
+:root[data-cpt-drawer] :is(body > #root,body > #app) {max-width:calc(100vw - 412px) !important; margin-left:0 !important}
