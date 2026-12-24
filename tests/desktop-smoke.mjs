@@ -38,9 +38,18 @@ try {
   const run=frame.evaluate
   const send=(method,params)=>pipe.send(method,params,frame.sessionId)
   const shadow=`document.getElementById('codex-powertools').shadowRoot`
+  const assertHidden=async label=>{
+    assert.ok(await run(`(()=>{
+      const root=${shadow}
+      return !root.querySelector('.rail').getClientRects().length &&
+        !root.querySelector('.peek').getClientRects().length &&
+        !document.documentElement.hasAttribute('data-cpt-bar')
+    })()`),label)
+  }
+  await assertHidden('never paint a placeholder before the first poll')
   await tick(frame,context)
-  assert.ok(await run(shadow+`.querySelector('.rail').offsetWidth>0`))
-  console.log('Attached to stock signed-out app window over inherited pipes')
+  await assertHidden('no badges on signed-out screen')
+  console.log('Attached to signed-out desktop without showing a badge')
   await send('Emulation.setDeviceMetricsOverride',{width:1240,height:820,deviceScaleFactor:1,mobile:false})
   await run(`(()=>{
     const surface=document.createElement('main')
@@ -141,6 +150,40 @@ try {
   await shot('context-night')
   await hover('.rate')
   await shot('speed-night')
+  // A shared composer can switch modes in place. Even a selected Codex
+  // thread, an open tooltip and a late response must not leak into chat.
+  const form=`document.querySelector('main[data-thread-id] form')`
+  const toolbar=`${form}.querySelector('.ProseMirror').nextElementSibling`
+  await run(`${toolbar}.style.display='none'`)
+  await tick(frame,context)
+  assert.equal(await run(shadow+`.querySelector('.rail').dataset.position`),'above')
+  assert.ok(await run(`document.documentElement.hasAttribute('data-cpt-bar')`))
+  await hover('.ctx')
+  const old=await run('globalThis.__powertools.poll().view.token')
+  assert.ok(await run(shadow+`.querySelector('.peek').getClientRects().length>0`))
+  await run(`${form}.setAttribute('data-chatgpt-composer','')`)
+  await wait(120)
+  await assertHidden('hide metrics and dismiss the popup before next poll')
+  assert.equal(await run(`globalThis.__powertools.update({active:'${id}',settings:{bar:true}},${old})`),false)
+  await tick(frame,context)
+  await assertHidden('ChatGPT with previous Codex thread ID still present')
+  await run(`${form}.removeAttribute('data-chatgpt-composer');${form}.dataset.composerPlacement='home'`)
+  await tick(frame,context)
+  await assertHidden('home screen')
+  await run(`${form}.dataset.composerPlacement='new'`)
+  await tick(frame,context)
+  await assertHidden('new conversation')
+  await run(`${form}.dataset.composerPlacement='main';location.hash='#/c/${id}'`)
+  await tick(frame,context)
+  await assertHidden('ChatGPT URL without composer marker')
+  await run(`location.hash='';${form}.closest('main').dataset.threadId='0198f904-6060-7111-b111-aaaaaaaaaaaa'`)
+  await tick(frame,context)
+  await assertHidden('missing local session')
+  await run(`${form}.closest('main').dataset.threadId='${id}';${toolbar}.style.display='flex'`)
+  await tick(frame,context)
+  assert.ok(await run(shadow+`.querySelector('.rail').offsetWidth>0`))
+  assert.ok(await run(shadow+`.querySelector('.peek').hidden`))
+  console.log('Passed ChatGPT, stale replies, home, new, unknown thread and return to Codex')
   console.log('Passed composer badge, usage, task progress, command search, fork confirmation, theme and hotkey')
 } finally {
   const done=new Promise(resolve=>pipe.process.once('exit',resolve))

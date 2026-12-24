@@ -15,7 +15,7 @@ function mount(panelCSS,nativeCSS,options={}) {
   let open=false, tab='usage', days=7, picked=null, tracking=null, query='', archived=false, offset=0, page=0
   let token=0, command=null, data={}, route=null, confirming=null, noticeTimer, editor, box, area, focusTurn
   let hints=[],nextHintsAt=0,slotInfo=null
-  let home=!!options.vscode,observedPortal=null
+  let home=true,observedPortal=null
   let settings={bar:true,theme:'system',compact:false,bubbles:true}
   const ids=/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i
   const labels={completed:'已完成',inProgress:'进行中',interrupted:'已中断',failed:'失败'}
@@ -187,6 +187,7 @@ function mount(panelCSS,nativeCSS,options={}) {
   const contextButton=btn('',()=>preview('window',true),'indicator ctx')
   const speedButton=btn('',()=>preview('speed',true),'indicator rate')
   const rail=div('rail',contextButton,speedButton)
+  rail.hidden=true
   const popup=div('peek')
   popup.hidden=true
   const dock=options.dock?.(rail,()=>{if(peek)dismiss()},()=>{if(peek)placePopup()})
@@ -240,6 +241,16 @@ function mount(panelCSS,nativeCSS,options={}) {
         if (id) portals.add(id)
       }
       if (portals.size===1) return portals.values().next().value
+    } else {
+      const root=editor.closest('[data-codex-composer-root]') || box
+      const portal=root?.querySelector('[data-above-composer-conversation-id]')
+      if (portal && portal!==observedPortal) {
+        observedPortal=portal
+        navigation.observe(portal,{attributes:true,attributeFilter:['data-above-composer-conversation-id']})
+      }
+      const local=portal?.dataset.aboveComposerConversationId?.match(ids)?.[0] ||
+        editor.closest('[data-thread-id]')?.dataset.threadId?.match(ids)?.[0]
+      if (local) return local
     }
     const url=location.pathname+location.hash
     const pathId=url.match(/(?:local|threads?|conversation|c)\/([0-9a-f-]{36})(?:[/?#]|$)/i)?.[1]
@@ -295,18 +306,26 @@ function mount(panelCSS,nativeCSS,options={}) {
     host.toggleAttribute('data-dark',theme==='night' || theme==='system' && dark)
   }
   function checkPage() {
-    const landing=!editor?.isConnected || !!editor.closest('[data-composer-placement="home"],[data-composer-placement="new"],[inert],[aria-hidden="true"]')
+    // Both desktop modes use the same editor. A selected Codex sidebar row
+    // or a pinned thread is not evidence that the active composer is Codex.
+    const chat=!options.vscode && (!!editor?.closest('[data-chatgpt-composer],[hidden]') ||
+      /\/c(?:\/|[?#]|$)/i.test(location.pathname+location.hash))
+    const landing=chat || !editor?.isConnected || !!editor.closest('[data-composer-placement="home"],[data-composer-placement="new"],[inert],[aria-hidden="true"]')
     const current=landing?null:identify()
     const prior=hints
-    if (landing || current) hints=[]
+    const unknown=!options.vscode && !landing && !current &&
+      !editor.closest('[data-codex-composer-root],[data-codex-composer],form[data-thread-find-composer]') &&
+      !area?.querySelector('[data-turn-id],[data-turn-key],[data-chatgpt-conversation-turn-id]')
+    if (landing || unknown || current) hints=[]
     else if (route || Date.now()>=nextHintsAt) {
       hints=activeIds()
       nextHintsAt=Date.now()+1500
     }
-    const empty=landing || (!current && !hints.length)
+    const empty=landing || unknown || (options.vscode && !current && !hints.length)
     if (current===route && empty===home && !(prior.length && hints.length && !hints.some(id=>prior.includes(id)))) return
     dock?.reset()
-    route=current;home=empty;confirming=null;tracking=null
+    route=current;home=empty;confirming=null
+    if (options.vscode) tracking=null
     if (!open || tab!=='thread' || !picked) {
       data={...data,active:null,live:null,context:null,thread:null,inferred:false}
       if (open && tab==='thread') {previousPanel='';content.replaceChildren(div('empty',home?'请先选择会话':'正在读取本地数据…'))}
@@ -319,11 +338,11 @@ function mount(panelCSS,nativeCSS,options={}) {
   function place() {
     if (!host.isConnected) doc.append(host)
     if (!options.vscode) doc.toggleAttribute('data-cpt-drawer',open && innerWidth>1120 && !!document.querySelector('body > #root,body > #app'))
-    if (!editor?.isConnected || !editor.getClientRects().length || (options.vscode && editor.closest('[inert],[aria-hidden="true"]'))) {
+    if (!editor?.isConnected || !editor.getClientRects().length || editor.closest('[inert],[aria-hidden="true"]')) {
       editor?.removeAttribute('data-cpt-editor')
       box?.removeAttribute('data-cpt-composer')
       area?.removeAttribute('data-cpt-conversation')
-      const fields=[...document.querySelectorAll('.ProseMirror,[contenteditable="true"][role="textbox"],[data-testid="composer-input"],main textarea,main [contenteditable="plaintext-only"],[data-lexical-editor="true"],[class*="composer"] textarea,textarea[role="textbox"],[role="textbox"][contenteditable],[data-slate-editor="true"],[data-codex-composer],[data-composer-markdown],form[data-thread-find-composer] textarea')].filter(e=>e.getBoundingClientRect().width>100 && (!options.vscode || !e.closest('[inert],[aria-hidden="true"]')))
+      const fields=[...document.querySelectorAll('.ProseMirror,[contenteditable="true"][role="textbox"],[data-testid="composer-input"],main textarea,main [contenteditable="plaintext-only"],[data-lexical-editor="true"],[class*="composer"] textarea,textarea[role="textbox"],[role="textbox"][contenteditable],[data-slate-editor="true"],[data-codex-composer],[data-composer-markdown],form[data-thread-find-composer] textarea')].filter(e=>e.getBoundingClientRect().width>100 && !e.closest('[inert],[aria-hidden="true"]'))
       editor=options.vscode ? fields.findLast(e=>e.closest('form[data-thread-find-composer],[data-codex-composer-root]')) || fields.at(-1) : fields.at(-1)
       if (editor) nextHintsAt=0
       box=editor?.closest('form,[data-testid="composer"],[data-testid="composer-container"],[data-composer-container]') || editor?.parentElement
@@ -335,21 +354,29 @@ function mount(panelCSS,nativeCSS,options={}) {
       observer?.disconnect()
       navigation?.disconnect()
       observedPortal=null
-      if (navigation) for (let n=editor;n && n!==document.body;n=n.parentElement) {
-        navigation.observe(n,{childList:n!==editor,attributes:true,attributeFilter:['data-composer-placement','data-conversation-id','aria-hidden','inert']})
+      const attrs=['data-composer-placement','data-conversation-id','aria-hidden','inert']
+      if (!options.vscode) attrs.push('data-chatgpt-composer','data-thread-id','hidden')
+      for (let n=editor;n && n!==document.body;n=n.parentElement) {
+        navigation.observe(n,{childList:n!==editor,attributes:true,attributeFilter:attrs})
       }
       if (box) observer?.observe(box)
       if (editor && editor!==box) observer?.observe(editor)
     }
-    if (options.vscode) checkPage()
-    const hide=!settings.bar || (open && (options.vscode || innerWidth<=1120)) || !!(options.vscode && (home || !data.active))
+    checkPage()
+    const hide=!settings.bar || (open && (options.vscode || innerWidth<=1120)) || home || !data.active
     if (dock) {
       if (hide) dock.reset()
       else dock.update(editor,box,data.active)
       return
     }
     if (rail.hidden!==hide) rail.hidden=hide
-    if (rail.hidden) {if (!options.vscode) doc.removeAttribute('data-cpt-bar');if(peek)dismiss();return}
+    if (rail.hidden) {
+      doc.removeAttribute('data-cpt-bar')
+      rail.removeAttribute('data-position')
+      slotInfo=null
+      if (peek) dismiss()
+      return
+    }
     positionRail()
   }
   function quota(mins) {return data.limits?.find(w=>w.mins===mins)}
@@ -727,19 +754,21 @@ function mount(panelCSS,nativeCSS,options={}) {
     reposition()
   }
   const observer=options.vscode ? new ResizeObserver(reposition) : null
-  const navigation=options.vscode ? new MutationObserver(records=>{
+  const navigation=new MutationObserver(records=>{
     if (!editor?.isConnected || (observedPortal && !observedPortal.isConnected) || records.some(r=>r.type==='attributes')) {
       nextHintsAt=0
       reposition()
     }
-  }) : null
+  })
   window.addEventListener('keydown',keyboard,true)
   window.addEventListener('resize',resized)
+  if (!options.vscode) {
+    window.addEventListener('hashchange',reposition)
+    window.addEventListener('popstate',reposition)
+  }
   if (dock) document.addEventListener('visibilitychange',resized)
   globalThis.__powertools={
     poll() {
-      const current=options.vscode ? route : identify()
-      if (current!==route) {route=current;confirming=null;nextHintsAt=0;refresh()}
       if (open && tab==='thread' && data.thread?.status==='inProgress') {
         const sec=Math.floor(Date.now()/1000)
         if (globalThis.__powertools.second!==sec) {globalThis.__powertools.second=sec; refresh()}
@@ -748,10 +777,6 @@ function mount(panelCSS,nativeCSS,options={}) {
       place()
       const id=(open && tab==='thread' && picked) || tracking || route
       const fixed=!!(tracking || (open && tab==='thread' && picked))
-      if (!options.vscode && !fixed && Date.now()>nextHintsAt) {
-        hints=activeIds()
-        nextHintsAt=Date.now()+1250
-      }
       const view={id,fixed,candidates:fixed?[]:hints,open,detail:!!peek,tab,days,query:open&&tab==='sessions'?query:'',page,offset,archived,token}
       const outbound=command;command=null
       return {view,command:outbound,health:{rail:!rail.hidden,editor:!!editor?.isConnected,home,
@@ -759,7 +784,7 @@ function mount(panelCSS,nativeCSS,options={}) {
         choices:hints.length,slot:slotInfo,fields:options.vscode?undefined:document.querySelectorAll('textarea,[contenteditable="true"],[role="textbox"]').length}}
     },
     update(next,version) {
-      if (options.vscode) checkPage()
+      checkPage()
       if (version!==token) return false
       data=next
       settings=next.settings
@@ -780,6 +805,8 @@ function mount(panelCSS,nativeCSS,options={}) {
       dismiss();window.removeEventListener('pointerdown',onOutside,true)
       window.removeEventListener('keydown',keyboard,true)
       window.removeEventListener('resize',resized)
+      window.removeEventListener('hashchange',reposition)
+      window.removeEventListener('popstate',reposition)
       if (dock) document.removeEventListener('visibilitychange',resized)
       clearTimeout(paintTimer)
       observer?.disconnect()
