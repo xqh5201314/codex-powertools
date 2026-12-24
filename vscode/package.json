@@ -3,7 +3,7 @@
   "publisher": "local-tools",
   "displayName": "Codex Powertools · 自动适配",
   "description": "为本机 Codex 输入框添加上下文和速度统计，更新时按版本备份、检查兼容性并重新适配。",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "engines": { "vscode": "^1.100.0" },
   "main": "./extension.cjs",
   "categories": ["Other"],

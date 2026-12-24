@@ -189,6 +189,7 @@ function mount(panelCSS,nativeCSS,options={}) {
   const rail=div('rail',contextButton,speedButton)
   const popup=div('peek')
   popup.hidden=true
+  const dock=options.dock?.(rail,()=>{if(peek)dismiss()},()=>{if(peek)placePopup()})
   for (const [node,key,name] of [[contextButton,'window','上下文窗口'],[speedButton,'speed','会话速度与缓存']]) {
     node.setAttribute('aria-label',name)
     node.onpointerenter=()=>preview(key)
@@ -304,6 +305,7 @@ function mount(panelCSS,nativeCSS,options={}) {
     }
     const empty=landing || (!current && !hints.length)
     if (current===route && empty===home && !(prior.length && hints.length && !hints.some(id=>prior.includes(id)))) return
+    dock?.reset()
     route=current;home=empty;confirming=null;tracking=null
     if (!open || tab!=='thread' || !picked) {
       data={...data,active:null,live:null,context:null,thread:null,inferred:false}
@@ -341,6 +343,11 @@ function mount(panelCSS,nativeCSS,options={}) {
     }
     if (options.vscode) checkPage()
     const hide=!settings.bar || (open && (options.vscode || innerWidth<=1120)) || !!(options.vscode && (home || !data.active))
+    if (dock) {
+      if (hide) dock.reset()
+      else dock.update(editor,box,data.active)
+      return
+    }
     if (rail.hidden!==hide) rail.hidden=hide
     if (rail.hidden) {if (!options.vscode) doc.removeAttribute('data-cpt-bar');if(peek)dismiss();return}
     positionRail()
@@ -388,18 +395,10 @@ function mount(panelCSS,nativeCSS,options={}) {
     const right=innerWidth-(open && innerWidth>1120?415:8)
     let center=anchored?anchor.left+anchor.width/2:(area?.getBoundingClientRect().left || 0)+
       (area?.getBoundingClientRect().width || right)/2
-    let inline=slot && slot.start+70<=right && slot.y<innerHeight-8 && (!options.vscode || slot.width>=105)
+    const inline=slot && slot.start+70<=right && slot.y<innerHeight-8
     rail.classList.toggle('narrow',!!(inline && slot.width<184))
-    rail.classList.toggle('icons',!!(inline && slot.width<130 && !options.vscode))
+    rail.classList.toggle('icons',!!(inline && slot.width<130))
     rail.classList.toggle('floating',!inline)
-    if (options.vscode && inline && rail.offsetWidth>slot.width) {
-      rail.classList.add('narrow')
-      if (rail.offsetWidth>slot.width) {
-        inline=false
-        rail.classList.remove('narrow')
-        rail.classList.add('floating')
-      }
-    }
     const position=inline?'toolbar':anchored?'above':'fallback'
     if (rail.dataset.position!==position) rail.dataset.position=position
     if (!options.vscode) doc.toggleAttribute('data-cpt-bar',!inline && anchored && settings.bar)
@@ -723,6 +722,10 @@ function mount(panelCSS,nativeCSS,options={}) {
   function reposition() {
     if (!frame) frame=requestAnimationFrame(()=>{frame=0;if(!document.hidden) place()})
   }
+  function resized() {
+    dock?.reset()
+    reposition()
+  }
   const observer=options.vscode ? new ResizeObserver(reposition) : null
   const navigation=options.vscode ? new MutationObserver(records=>{
     if (!editor?.isConnected || (observedPortal && !observedPortal.isConnected) || records.some(r=>r.type==='attributes')) {
@@ -731,7 +734,8 @@ function mount(panelCSS,nativeCSS,options={}) {
     }
   }) : null
   window.addEventListener('keydown',keyboard,true)
-  window.addEventListener('resize',reposition)
+  window.addEventListener('resize',resized)
+  if (dock) document.addEventListener('visibilitychange',resized)
   globalThis.__powertools={
     poll() {
       const current=options.vscode ? route : identify()
@@ -771,10 +775,12 @@ function mount(panelCSS,nativeCSS,options={}) {
       return true
     },
     destroy() {
+      dock?.reset()
       host.remove()
       dismiss();window.removeEventListener('pointerdown',onOutside,true)
       window.removeEventListener('keydown',keyboard,true)
-      window.removeEventListener('resize',reposition)
+      window.removeEventListener('resize',resized)
+      if (dock) document.removeEventListener('visibilitychange',resized)
       clearTimeout(paintTimer)
       observer?.disconnect()
       navigation?.disconnect()

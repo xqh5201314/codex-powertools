@@ -77,7 +77,7 @@ def assets():
     css = (BASE/'ui/panel.css').read_text() + '\n' + (HERE/'sidebar.css').read_text()
     native = (BASE/'ui/native.css').read_text()
     bundle = '\n'.join([MARK, 'const panelStyle='+json.dumps(css), 'const nativeStyle='+json.dumps(native),
-                        panel, (HERE/'client.js').read_text()])
+                        panel, (HERE/'dock.js').read_text(), (HERE/'client.js').read_text()])
     files = {MODULE:bundle.encode()}
     for name in ['vscode/host.cjs','vscode/worker.mjs','vscode/service.mjs',
                  'lib/store.mjs','lib/actions.mjs','lib/metrics.mjs']:

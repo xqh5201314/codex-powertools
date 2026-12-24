@@ -16,6 +16,7 @@ NODE=Path.home()/'.local/opt/chatgpt/usr/lib/chatgpt/resources/node'
 TEST_UI="""
     // The HTML, code and messages used for these assertions are synthetic.
     const preview=document.createElement('main')
+    preview.setAttribute('data-codex-composer-root','')
     preview.style.cssText='display:block;position:fixed;inset:auto 0 8px 0;width:min(159px,100%);margin:auto;z-index:2000;background:#141414;'
     const portal=document.createElement('div')
     portal.style.display='none'
@@ -36,7 +37,9 @@ TEST_UI="""
       tools.append(b)
     }
     form.append(field,tools);preview.append(portal,form);document.documentElement.append(preview)
-    let checks={}, narrowOK=false
+    let checks={}, narrowOK=false,narrowInline=false,narrowGeometry
+    const shown=n=>n.getClientRects().length>0 && getComputedStyle(n).visibility==='visible' && getComputedStyle(n).opacity!=='0'
+    const shot=()=>new Promise(resolve=>requestAnimationFrame(resolve))
     const smoke=setInterval(async ()=>{
       const root=document.getElementById('codex-powertools')?.shadowRoot
       if (!root) return
@@ -44,13 +47,20 @@ TEST_UI="""
           editor:field.hasAttribute('data-cpt-editor'),position:root.querySelector('.rail')?.dataset.position,
           occupancy:root.querySelector('.ctx')?.textContent, rate:root.querySelector('.rate')?.textContent}
       if (!checks.occupancy?.includes('10.0%')) return
-      const rail=root.querySelector('.rail').getBoundingClientRect()
+      const indicator=root.querySelector('.rail')
+      // Allow the webview to paint after applying late-loading native CSS.
+      if (!narrowOK) {await shot();await shot()}
+      const rail=indicator.getBoundingClientRect()
       if (!narrowOK) {
-        if (checks.position!=='above' || rail.bottom>form.getBoundingClientRect().top) return
+        narrowGeometry=[innerWidth,tools.firstElementChild.getBoundingClientRect().right,rail.left,rail.right,
+            tools.lastElementChild.getBoundingClientRect().left,indicator.className,checks.position]
+        narrowInline=!shown(indicator) || (indicator.dataset.position==='toolbar' &&
+          rail.left>tools.firstElementChild.getBoundingClientRect().right && rail.right<tools.lastElementChild.getBoundingClientRect().left)
         narrowOK=true
         preview.style.width='min(400px,100%)'
         return
       }
+      if (!shown(indicator)) return
       const left=root.querySelector('.ctx')
       const right=root.querySelector('.rate')
       left.dispatchEvent(new MouseEvent('pointerenter'))
@@ -123,7 +133,107 @@ TEST_UI="""
         const changed=surface.poll()
         checks.switched=changed.view.id==='TURN_ID' && root.querySelector('.rail').hidden &&
           !surface.update({active:'THREAD_ID',live,settings:{bar:true,theme:'system'}},old)
-        if (!checks.popupStable || !checks.middle || !checks.bottom || !checks.home || !checks.switched) {
+        // A size observer cannot see the translation of a constant-sized form.
+        checks.narrowInline=narrowInline
+        checks.narrow=narrowGeometry
+        const settledY=tools.getBoundingClientRect().top+tools.offsetHeight/2
+        const samples=[]
+        const measure=()=>{
+          if (shown(indicator)) {
+            const r=indicator.getBoundingClientRect()
+            samples.push(Math.round(r.top+r.height/2))
+          }
+        }
+        const contextSample={tokens:473,capacity:1000,input:470,cached:440}
+        const statsFor=id=>deliver({active:id,context:contextSample,live:{...live,speed:12.6}})
+        for (const id of ['TURN_ID','THREAD_ID']) {
+          portal.setAttribute('data-above-composer-conversation-id',id)
+          const distance=settledY-68
+          preview.style.transform='translateY(-'+distance+'px)'
+          statsFor(id)
+          for (let n=0;n<14;n++) {
+            preview.style.transform='translateY(-'+(distance*(1-n/14))+'px)'
+            if (id==='THREAD_ID') surface.poll()
+            await shot()
+            measure()
+          }
+          preview.style.transform=''
+          // Model picker is still loading, and the toolbar is incomplete.
+          tools.lastElementChild.style.display='none'
+          surface.poll()
+          await wait(170)
+          measure()
+          tools.lastElementChild.style.display=''
+          tools.firstElementChild.setAttribute('data-composer-leading-controls','true')
+          tools.lastElementChild.setAttribute('data-composer-trailing-controls','true')
+          const model=document.createElement('button')
+          model.style.cssText='height:25px;width:110px;margin-left:auto'
+          model.setAttribute('data-composer-model-picker','')
+          model.textContent='GPT · Test'
+          tools.insertBefore(model,tools.lastElementChild)
+          field.style.transform='translateY(30px)'
+          surface.poll()
+          await wait(400)
+          measure()
+          const r=indicator.getBoundingClientRect()
+          checks.inline=shown(indicator) && indicator.dataset.position==='toolbar' &&
+            r.left>tools.firstElementChild.getBoundingClientRect().right && r.right<model.getBoundingClientRect().left &&
+            left.textContent.includes('47.3%') && right.textContent.includes('12.6')
+          if (!checks.inline) break
+          model.remove()
+          field.style.transform=''
+        }
+        checks.positions=samples
+        checks.stableEntry=samples.length===2 && samples.every(y=>Math.abs(y-settledY)<2)
+        // Late changes to button widths do not resize the form or the editor.
+        preview.style.width='159px'
+        tools.firstElementChild.style.flex='0 0 49px'
+        tools.lastElementChild.style.flex='0 0 22px'
+        await wait(300)
+        const icons=indicator.getBoundingClientRect()
+        checks.compact=shown(indicator) && indicator.classList.contains('icons') &&
+          icons.left>tools.firstElementChild.getBoundingClientRect().right &&
+          icons.right<tools.lastElementChild.getBoundingClientRect().left
+        tools.lastElementChild.style.flex='0 0 60px'
+        await shot();await shot()
+        checks.tooSmall=!shown(indicator) && !indicator.dataset.position
+        // Stacked layout with two left controls and a late model selector,
+        // microphone and send button on the right. No polling after mount.
+        preview.style.width='414px'
+        preview.dataset.modelPickerPending='true'
+        const footer=document.createElement('div')
+        footer.dataset.composerRows='stacked'
+        form.append(footer)
+        footer.append(field,tools)
+        const controls=(side,items)=>{
+          const group=document.createElement('div')
+          group.setAttribute('data-composer-'+side+'-controls','true')
+          group.style.display='flex'
+          for(const [text,width] of items) {
+            const button=document.createElement('button')
+            button.style.cssText='height:28px;width:'+width+'px'
+            button.textContent=text
+            group.append(button)
+          }
+          return group
+        }
+        const leading=controls('leading',[['+',28],['A',28]])
+        const trailing=controls('trailing',[['Test model',130],['M',28],['↑',28]])
+        trailing.firstElementChild.dataset.composerModelPicker=''
+        tools.replaceChildren(leading,trailing)
+        surface.poll()
+        await wait(230)
+        const waiting=!shown(indicator)
+        const rect=field.getBoundingClientRect()
+        preview.dataset.modelPickerPending='false'
+        await wait(350)
+        const final=indicator.getBoundingClientRect()
+        checks.stacked=waiting && shown(indicator) && indicator.dataset.position==='toolbar' &&
+          Math.abs(final.top+final.height/2-settledY)<2 && final.left>leading.getBoundingClientRect().right &&
+          final.right<trailing.getBoundingClientRect().left && field.getBoundingClientRect().top===rect.top &&
+          field.getBoundingClientRect().height===rect.height && shown(left.querySelector('.reading')) && shown(right.querySelector('.reading'))
+        if (!checks.popupStable || !checks.middle || !checks.bottom || !checks.home || !checks.switched ||
+            !checks.inline || !checks.stableEntry || !checks.narrowInline || !checks.compact || !checks.tooSmall || !checks.stacked) {
           send({seq:9999999,bridge,scene:{checks,view:{id:'THREAD_ID',open:false}}})
           return
         }
@@ -153,9 +263,12 @@ exports.run=async function(){
     for (let i=0;i<6;i++) await vscode.commands.executeCommand('workbench.action.increaseViewWidth')
   for (let i=0;i<48;i++) {
     await pause(400)
+    const status=fs.readFileSync(process.env.CPT_RESULT,'utf8')
+    if (/client 9999999 .*"(stableEntry|narrowInline|compact|tooSmall|stacked|inline|popupStable|middle|bottom|home|switched)":false/.test(status))
+      throw Error('Failed sidebar assertions')
     const doc=vscode.window.activeTextEditor?.document
     if (doc?.languageId==='diff' && doc.getText().includes('CPT_SAMPLE_ADDED')) {
-      note('PASS toolbar, narrow composer, context, chart, stable popup + middle + bottom scrolling, home, stale reply, switch, turn lookup and diff editor')
+      note('PASS toolbar, narrow composer, context, chart, stable popup + middle + bottom scrolling, home, stale reply, two animated switches, turn lookup and diff editor')
       return
     }
   }

@@ -8,7 +8,7 @@ export function start(send) {
     if (!closed && !document.hidden) timer=setTimeout(step,ms)
   }
   function wake() {dirty=true;if (!pending) schedule(65)}
-  mount(panelStyle,nativeStyle,{vscode:true,wake})
+  mount(panelStyle,nativeStyle,{vscode:true,wake,dock:createToolbarDock})
   const surface=globalThis.__powertools
   const receive=event=>{
     if (event.data?.type!=='local-powertools/response-v1' || event.data.bridge!==bridge) return

@@ -7,9 +7,12 @@
 }
 :host([data-dark]){--bg:var(--vscode-editorWidget-background,#202124);--ink:var(--vscode-foreground,#eee);--line:var(--vscode-widget-border,#404043)}
 .drawer{top:6px;bottom:6px;right:5px;width:min(396px,calc(100vw - 10px));border-radius:11px}
-.rail{gap:7px}
+.rail{gap:7px;inset:auto auto 0 0;width:max-content;transition:none!important;animation:none!important}
+.rail:not([data-position="toolbar"]){visibility:hidden;pointer-events:none}
+.rail.digits :is(.ring,.meter,.pulse){display:none}
 .rail .indicator{height:24px;font-size:12px;padding-inline:3px}
 .rail.narrow .indicator{font-size:11px}
+.rail.digits .indicator{font-size:10.5px}
 .rail .ring,.rail .meter{width:13px;height:13px}
 .rail .meter{border-width:1.4px}
 .peek{width:min(300px,calc(100vw - 16px));font-size:12px}
@@ -32,7 +35,6 @@
 @media(max-width:205px) {
   .rail .unit,.rail .pulse{display:none}
   .rail .indicator{font-size:10.5px;gap:3px;padding-inline:1px}
-  .rail.floating{gap:4px;padding-inline:3px}
   .peek{padding:7px}.legend{grid-template-columns:1fr auto}.legend .key{grid-column:1/-1}
   .spread{flex-wrap:wrap;gap:3px}
   .tabs{overflow-x:auto}.tabs button{padding-inline:3px}
@@ -44,4 +46,3 @@
 .body,.peek{overscroll-behavior:contain;scrollbar-gutter:stable;min-height:0}
 :host([data-compact]) .body section{padding-block:8px}
 :host([data-compact]) :is(.turn,.item){padding-block:6px}
-
