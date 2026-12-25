@@ -2,13 +2,12 @@
 // webview. Measure the actual button row without writing into the native layout.
 function createToolbarDock(rail,onHide,onPlace) {
   let scope,field,thread,frame=0,retry=0,deadline=0,last=null,ready=false
-  let since=0,frames=0,reading=''
+  let since=0,frames=0,reading='',suspended=false
   const query='button,[role="button"],[role="combobox"],[aria-haspopup],select,[data-composer-model-picker],[data-dictation-button]'
   rail.hidden=true
 
   function slot() {
-    if (!field?.isConnected || !scope?.isConnected || !field.getClientRects().length ||
-        field.closest('[inert],[aria-hidden="true"],[data-composer-placement="home"],[data-composer-placement="new"]')) return
+    if (field.closest('[data-composer-placement="home"],[data-composer-placement="new"]')) return
     // Sending can refresh the model picker without moving the row. Once
     // mounted, use the actual gap between the controls during that refresh.
     if (!ready && field.closest('[data-model-picker-pending="true"]')) return
@@ -52,8 +51,18 @@ function createToolbarDock(rail,onHide,onPlace) {
         input.left<best.start+best.width && input.right>best.start) return
     return best
   }
-  function conceal() {
+  function hide() {
     if (!rail.hidden) {rail.hidden=true;onHide()}
+  }
+  // A preview covers the same composer. Keep its measurements and the
+  // completed entry check, but never paint or accept clicks over the image.
+  function suspend() {
+    cancel()
+    suspended=true
+    hide()
+  }
+  function conceal() {
+    hide()
     rail.removeAttribute('data-position')
     ready=false
   }
@@ -66,6 +75,7 @@ function createToolbarDock(rail,onHide,onPlace) {
     changes.disconnect()
     edges.disconnect()
     scope=field=thread=last=null
+    suspended=false
     conceal()
   }
   function schedule() {
@@ -106,7 +116,9 @@ function createToolbarDock(rail,onHide,onPlace) {
   }
   function inspect() {
     cancel()
-    if (!scope || document.hidden) return
+    if (!scope || suspended) return
+    if (document.hidden || !field.isConnected || !scope.isConnected || !field.getClientRects().length ||
+        field.closest('[inert],[aria-hidden="true"]')) {suspend();return}
     const now=performance.now()
     const s=slot()
     if (!s) {
@@ -138,6 +150,7 @@ function createToolbarDock(rail,onHide,onPlace) {
       editor?.closest('[data-composer-body]') || box
     if (!parent || parent===document.body || !id) {reset();return}
     if (thread!==id) reset()
+    suspended=false
     if (scope!==parent || field!==editor) {
       // A responsive breakpoint can remount controls in the same thread.
       changes.disconnect()
@@ -152,5 +165,5 @@ function createToolbarDock(rail,onHide,onPlace) {
     }
     inspect()
   }
-  return {update,reset}
+  return {update,reset,suspend}
 }

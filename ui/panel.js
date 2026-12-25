@@ -225,6 +225,10 @@ function mount(panelCSS,nativeCSS,options={}) {
   root.append(rail,popup,drawer)
   for (const evt of ['click','mousedown','pointerdown','keyup','keydown','wheel']) root.addEventListener(evt,e=>e.stopPropagation())
 
+  const landingSelector='[data-composer-placement="home"],[data-composer-placement="new"]'
+  const inactiveSelector='[inert],[aria-hidden="true"]'
+  const navigationAttrs=['data-composer-placement','data-conversation-id','aria-hidden','inert']
+  if (!options.vscode) navigationAttrs.push('data-chatgpt-composer','data-codex-composer-root','data-thread-id','hidden')
   function identify() {
     if (options.vscode) {
       // The VS Code sidebar uses in-memory routing. Its empty portal may be
@@ -237,7 +241,9 @@ function mount(panelCSS,nativeCSS,options={}) {
         if (observedPortal!==p) {
           observedPortal=p
           navigation?.observe(p,{attributes:true,attributeFilter:['data-above-composer-conversation-id']})
-          navigation?.observe(p.parentElement,{childList:true})
+          // observe() replaces previous options when the portal parent
+          // is also an editor ancestor. Keep the modal-close attributes.
+          navigation?.observe(p.parentElement,{childList:true,attributeFilter:navigationAttrs})
         }
         const id=p.getAttribute('data-above-composer-conversation-id')?.match(ids)?.[0]
         if (id) portals.add(id)
@@ -299,9 +305,10 @@ function mount(panelCSS,nativeCSS,options={}) {
   function updateTheme() {
     const theme=settings.theme
     if (doc.dataset.cptTheme!==theme) doc.dataset.cptTheme=theme
-    doc.toggleAttribute('data-cpt-compact',!options.vscode && settings.compact)
-    host.toggleAttribute('data-compact',settings.compact)
-    doc.toggleAttribute('data-cpt-bubbles',settings.bubbles)
+    // An undefined force toggles on each poll and can shrink a scrolled panel.
+    doc.toggleAttribute('data-cpt-compact',!options.vscode && !!settings.compact)
+    host.toggleAttribute('data-compact',!!settings.compact)
+    doc.toggleAttribute('data-cpt-bubbles',!!settings.bubbles)
     if (host.dataset.ui!==theme) host.dataset.ui=theme
     const dark=doc.classList.contains('dark') || document.body?.classList.contains('vscode-dark') || doc.dataset.theme==='dark' || getComputedStyle(doc).colorScheme==='dark' ||
       (matchMedia('(prefers-color-scheme: dark)').matches && !doc.classList.contains('light') && doc.dataset.theme!=='light')
@@ -313,7 +320,7 @@ function mount(panelCSS,nativeCSS,options={}) {
     const chatForm=!!editor?.closest('[data-chatgpt-composer],[hidden]')
     codexComposer=!options.vscode && !chatForm && !!editor?.closest('[data-codex-composer-root],[data-codex-composer]')
     const chat=!options.vscode && (chatForm || (!codexComposer && /\/c(?:\/|[?#]|$)/i.test(location.pathname+location.hash)))
-    const landing=chat || !editor?.isConnected || !!editor.closest('[data-composer-placement="home"],[data-composer-placement="new"],[inert],[aria-hidden="true"]')
+    const landing=chat || !editor?.isConnected || !!editor.closest(landingSelector+','+inactiveSelector)
     const current=landing?null:identify()
     const prior=hints
     const unknown=!options.vscode && !landing && !current && !codexComposer &&
@@ -338,15 +345,37 @@ function mount(panelCSS,nativeCSS,options={}) {
     if (home) {contextButton.replaceChildren();speedButton.replaceChildren()}
     refresh()
   }
+  function needsEditor() {
+    return !editor?.isConnected || !editor.getClientRects().length || !!editor.closest(inactiveSelector)
+  }
+  function coveredComposer() {
+    const anchor=[editor,box,area].find(node=>node?.isConnected)
+    if (anchor?.closest(landingSelector)) return false
+    if (anchor && (anchor===editor || anchor.closest(inactiveSelector))) return true
+    // Some preview layouts temporarily unmount the whole composer.
+    const dialog=document.querySelector(':is(dialog[open],[role="dialog"]) :is([data-image-viewer-canvas],[data-image-preview-composer],[data-image-preview-toolbar])')?.closest('dialog,[role="dialog"]')
+    if (!dialog?.getClientRects().length) return false
+    navigation.observe(dialog.parentElement,{childList:true,attributeFilter:navigationAttrs})
+    return true
+  }
   function place() {
     if (!host.isConnected) doc.append(host)
+    if (dock && document.hidden) {dock.suspend();return}
     if (!options.vscode) doc.toggleAttribute('data-cpt-drawer',open && innerWidth>1120 && !!document.querySelector('body > #root,body > #app'))
-    if (!editor?.isConnected || !editor.getClientRects().length || editor.closest('[inert],[aria-hidden="true"]')) {
+    if (needsEditor()) {
+      const fields=[...document.querySelectorAll('.ProseMirror,[contenteditable="true"][role="textbox"],[data-testid="composer-input"],main textarea,main [contenteditable="plaintext-only"],[data-lexical-editor="true"],[class*="composer"] textarea,textarea[role="textbox"],[role="textbox"][contenteditable],[data-slate-editor="true"],[data-codex-composer],[data-composer-markdown],form[data-thread-find-composer] textarea')]
+        .filter(e=>!e.closest(inactiveSelector) && (!dock || !e.closest('dialog,[role="dialog"],[data-image-preview-composer]')) && e.getBoundingClientRect().width>100)
+      const next=options.vscode ? fields.findLast(e=>e.closest('form[data-thread-find-composer],[data-codex-composer-root]')) || fields.at(-1) : fields.at(-1)
+      // Image dialogs make the transcript inert. Retain the original editor
+      // and its observers so Escape restores the rail before the next paint.
+      if (dock && !next && !home && coveredComposer()) {
+        dock.suspend()
+        return
+      }
       editor?.removeAttribute('data-cpt-editor')
       box?.removeAttribute('data-cpt-composer')
       area?.removeAttribute('data-cpt-conversation')
-      const fields=[...document.querySelectorAll('.ProseMirror,[contenteditable="true"][role="textbox"],[data-testid="composer-input"],main textarea,main [contenteditable="plaintext-only"],[data-lexical-editor="true"],[class*="composer"] textarea,textarea[role="textbox"],[role="textbox"][contenteditable],[data-slate-editor="true"],[data-codex-composer],[data-composer-markdown],form[data-thread-find-composer] textarea')].filter(e=>e.getBoundingClientRect().width>100 && !e.closest('[inert],[aria-hidden="true"]'))
-      editor=options.vscode ? fields.findLast(e=>e.closest('form[data-thread-find-composer],[data-codex-composer-root]')) || fields.at(-1) : fields.at(-1)
+      editor=next
       if (editor) nextHintsAt=0
       box=editor?.closest('form,[data-testid="composer"],[data-testid="composer-container"],[data-composer-container]') || editor?.parentElement
       if (box && box.getBoundingClientRect().height>innerHeight*.6) box=editor.parentElement
@@ -357,10 +386,8 @@ function mount(panelCSS,nativeCSS,options={}) {
       observer?.disconnect()
       navigation?.disconnect()
       observedPortal=null
-      const attrs=['data-composer-placement','data-conversation-id','aria-hidden','inert']
-      if (!options.vscode) attrs.push('data-chatgpt-composer','data-codex-composer-root','data-thread-id','hidden')
       for (let n=editor;n && n!==document.body;n=n.parentElement) {
-        navigation.observe(n,{childList:n!==editor,attributes:true,attributeFilter:attrs})
+        navigation.observe(n,{childList:n!==editor,attributeFilter:navigationAttrs})
       }
       if (box) observer?.observe(box)
       if (editor && editor!==box) observer?.observe(editor)
@@ -774,8 +801,8 @@ function mount(panelCSS,nativeCSS,options={}) {
     if (!frame) frame=requestAnimationFrame(()=>{frame=0;if(!document.hidden) place()})
   }
   function visibilityChanged() {
-    if (document.hidden) dock?.reset()
-    else reposition()
+    if (document.hidden) dock.suspend()
+    else place()
   }
   const observer=options.vscode ? new ResizeObserver(reposition) : null
   const navigation=new MutationObserver(records=>{
@@ -808,7 +835,7 @@ function mount(panelCSS,nativeCSS,options={}) {
         choices:hints.length,slot:slotInfo,fields:options.vscode?undefined:document.querySelectorAll('textarea,[contenteditable="true"],[role="textbox"]').length}}
     },
     update(next,version) {
-      if (!editor?.isConnected) place()
+      if (!editor?.isConnected || (dock && (document.hidden || needsEditor()))) place()
       else checkPage()
       const id=requestedId()
       if (version!==token || (id && next.active && next.active!==id)) return false

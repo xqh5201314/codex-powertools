@@ -147,6 +147,55 @@ TEST_UI="""
         deliver({contextReset:true,live:null})
         checks.reset=left.textContent.includes('待统计') && right.textContent.includes('17.2')
         statsFor('THREAD_ID')
+        await shot()
+        // Opening a picture makes the transcript inaccessible. Returning via
+        // Escape need not produce a click, a new measurement or a worker reply.
+        const stillHere=()=>shown(indicator) && indicator.dataset.position==='toolbar' &&
+          left.textContent.includes('47.3%') && right.textContent.includes('12.6') &&
+          Math.abs(indicator.getBoundingClientRect().bottom-tools.getBoundingClientRect().bottom)<6
+        const picture=document.createElement('div')
+        picture.setAttribute('role','dialog')
+        picture.setAttribute('aria-modal','true')
+        picture.style.cssText='position:fixed;inset:0;z-index:3000;background:#222'
+        picture.innerHTML='<div data-image-viewer-canvas><img alt="test"></div><div data-image-preview-composer><textarea role="textbox"></textarea></div>'
+        const prior=surface.poll().view
+        checks.imageDrops=0
+        checks.imageFrames=[]
+        checks.imageCovered=true
+        for(const attr of ['aria-hidden','inert','unmount']) {
+          document.body.append(picture)
+          if(attr==='unmount') preview.remove()
+          else preview.setAttribute(attr,'true')
+          if(attr==='inert') preview.style.display='none'
+          await wait(120)
+          const covered=surface.poll()
+          statsFor('THREAD_ID')
+          if (shown(indicator) || !pop.hidden || covered.view.id!==prior.id || covered.view.token!==prior.token ||
+              covered.health.home || !left.textContent.includes('47.3%')) checks.imageCovered=false
+          picture.remove()
+          if(attr==='unmount') document.documentElement.append(preview)
+          preview.style.display='block'
+          preview.removeAttribute(attr)
+          await Promise.resolve()
+          let frames=0
+          for(let i=0;i<5;i++){
+            await shot()
+            if(stillHere()) frames++
+            else checks.imageDrops++
+          }
+          checks.imageFrames.push(frames)
+          statsFor('THREAD_ID')
+          await wait(180)
+        }
+        checks.imageReturn=checks.imageDrops===0
+        // An image editor tab can also hide and reveal the entire webview.
+        Object.defineProperty(document,'hidden',{configurable:true,value:true})
+        document.dispatchEvent(new Event('visibilitychange'))
+        delete document.hidden
+        document.dispatchEvent(new Event('visibilitychange'))
+        await shot()
+        checks.tabReturn=stillHere() && surface.poll().view.token===prior.token
+        await wait(180)
         window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP',altKey:true,shiftKey:true}))
         const body=root.querySelector('.body')
         const models=Array.from({length:50},(_,i)=>({name:'Test '+i,total:100,requests:1,input:100,cached:50}))
@@ -165,12 +214,31 @@ TEST_UI="""
         observing=false
         checks.middle=y>0 && min===y && body.scrollTop===y && row===body.querySelectorAll('.model')[9] && body.textContent.includes('57')
         body.scrollTop=body.scrollHeight
+        const gap=()=>body.scrollHeight-body.clientHeight-body.scrollTop
+        checks.endGap=[gap()]
         models.push({name:'More',total:99,requests:1,input:99,cached:10})
         await wait(40)
         apply(58)
-        await wait(300)
-        checks.bottom=body.scrollTop>400 && body.scrollHeight-body.clientHeight-body.scrollTop<2 && body.textContent.includes('More')
+        // Painting waits for scrolling to settle. Measure the first frame
+        // with the new row rather than guessing when the timer will run.
+        const deadline=performance.now()+1200
+        while(!body.textContent.includes('More') && performance.now()<deadline) await shot()
+        checks.endGap.push(gap())
+        checks.bottom=body.scrollTop>400 && checks.endGap.every(n=>Math.abs(n)<2) && body.textContent.includes('More')
         window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
+        await wait(210)
+        const beforeSwitch=surface.poll().view.token
+        document.body.append(picture)
+        preview.inert=true
+        await wait(100)
+        const other='0198f904-6080-7111-b111-aaaaaaaaaaaa'
+        portal.dataset.aboveComposerConversationId=other
+        picture.remove()
+        preview.inert=false
+        await Promise.resolve()
+        await shot()
+        checks.imageSwitch=!left.textContent.includes('47.3%') && !right.textContent.includes('12.6') &&
+          surface.poll().view.id===other && !surface.update({active:'THREAD_ID',live,settings:{bar:true,theme:'system'}},beforeSwitch)
         const old=surface.poll().view.token
         form.setAttribute('data-composer-placement','home')
         await wait(100)
@@ -283,6 +351,7 @@ TEST_UI="""
           final.right<trailing.getBoundingClientRect().left && field.getBoundingClientRect().top===rect.top &&
           field.getBoundingClientRect().height===rect.height && shown(left.querySelector('.reading')) && shown(right.querySelector('.reading'))
         if (!checks.clickOnly || !checks.context || !checks.chart || !checks.resized ||
+            !checks.imageCovered || !checks.imageReturn || !checks.tabReturn || !checks.imageSwitch ||
             !checks.sendStable || !checks.independent || !checks.reset ||
             !checks.popupStable || !checks.middle || !checks.bottom || !checks.home || !checks.switched ||
             !checks.inline || !checks.stableEntry || !checks.narrowInline || !checks.compact || !checks.tooSmall || !checks.stacked) {
@@ -316,11 +385,11 @@ exports.run=async function(){
   for (let i=0;i<48;i++) {
     await pause(400)
     const status=fs.readFileSync(process.env.CPT_RESULT,'utf8')
-    if (/client 9999999 .*"(clickOnly|context|chart|resized|sendStable|independent|reset|stableEntry|narrowInline|compact|tooSmall|stacked|inline|popupStable|middle|bottom|home|switched)":false/.test(status))
+    if (/client 9999999 .*"(clickOnly|context|chart|resized|imageCovered|imageReturn|tabReturn|imageSwitch|sendStable|independent|reset|stableEntry|narrowInline|compact|tooSmall|stacked|inline|popupStable|middle|bottom|home|switched)":false/.test(status))
       throw Error('Failed sidebar assertions')
     const doc=vscode.window.activeTextEditor?.document
     if (doc?.languageId==='diff' && doc.getText().includes('CPT_SAMPLE_ADDED')) {
-      note('PASS toolbar, pending send, independent readings, compaction, click-only cards, continuous resize, narrow composer, context, chart, stable popup + middle + bottom scrolling, home, stale reply, two animated switches, turn lookup and diff editor')
+      note('PASS toolbar, image preview, tab return, pending send, independent readings, compaction, click-only cards, continuous resize, narrow composer, context, chart, stable popup + middle + bottom scrolling, home, stale reply, two animated switches, turn lookup and diff editor')
       return
     }
   }
