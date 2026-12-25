@@ -13,9 +13,9 @@ VS Code 版是非官方改动，会备份并修改本机 Codex 扩展文件。�
 
 ## Linux 桌面版
 
-从应用菜单启动 **Codex Powertools**，进入本地 Codex 对话。输入框底部工具栏中间有两个指标。鼠标移到圆环查看已用和剩余上下文、压缩次数、缓存复用和新增输入，移到速度表查看近 14 次吞吐与缓存变化。单击可固定浮窗，点击「更多统计」或按 **Alt + Shift + P** 打开右侧面板。按 **Esc** 收起。
+从应用菜单启动 **Codex Powertools**，进入本地 Codex 对话。点击输入框底部的圆环查看上下文、压缩次数和缓存复用。点击速度表查看近 14 次吞吐与缓存变化。鼠标经过时不会弹出详情。再次点击同一指标、点击外部或按 **Esc** 收起。点击「更多统计」或按 **Alt + Shift + P** 打开右侧面板。
 
-本项目参考 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 的交互设计，在 Linux 的 ChatGPT 桌面端中增强 Codex。本工具由独立启动器加载，属于非官方适配。正常退出桌面端后，从原来的 ChatGPT 图标启动就能恢复原界面。
+本项目参考 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 的交互设计，在 Linux 的 ChatGPT 桌面端中增强 Codex。本工具由独立启动器加载，属于非官方适配。默认安装保留原来的 ChatGPT 图标。
 
 [上下文浮窗](previews/context-night.png) · [速度与缓存曲线](previews/speed-night.png) · [用量面板](previews/usage.png) · [会话搜索](previews/sessions.png)
 
@@ -32,6 +32,8 @@ VS Code 版是非官方改动，会备份并修改本机 Codex 扩展文件。�
 
 也可以只运行 `./run`，或者安装后在应用菜单搜索 `Codex Powertools`。安装程序将独立副本放在 `~/.local/share/codex-powertools`，创建单独的桌面入口。再次安装可以更新副本。运行 `./uninstall.sh` 移除该入口和已安装副本，配置和导出文件保留。
 
+如果希望原 **ChatGPT** 图标也加载增强版，可运行 `./install.sh --chatgpt-icon`。该选项仅适配通过 `~/.local/bin/chatgpt %U` 启动的用户级 `chatgpt.desktop`。原文件会备份至 `~/.local/share/codex-powertools/chatgpt.desktop.original`，保留 `codex://` 链接处理。运行 `bash ~/.local/share/codex-powertools/lib/desktop-entry.sh restore` 可单独还原图标。卸载时也会还原。若有其他程序改动入口，安装和还原都会停止并保留备份。路径遵循 `XDG_DATA_HOME`。
+
 增强启动器在内置 Node.js 运行前，先允许本机原更新器应用已准备好的版本，以免它把 Node.js 误判为仍在运行的客户端。启动时沿用当前用户的 `~/.local/bin/chatgpt`，原应用的常规更新机制仍生效。已经启动原版时，增强入口无法接管现有窗口，请保存工作并正常退出后再启动。该程序不会强制关闭已有窗口。若安装位置不同，手动启动时可以指定 `CPT_APP`、`CPT_CLI`、`CPT_NODE`。
 
 ## 使用
@@ -44,7 +46,7 @@ VS Code 版是非官方改动，会备份并修改本机 Codex 扩展文件。�
 | 会话操作 | 「打开」通过 Codex 链接打开原会话。「导出 MD」在 `~/Downloads/Codex-Powertools/` 写入新文件。「从这里分支」需再次确认，复制到指定的已完成轮次为止，保留原会话。分支不会回退工作区里的代码。 |
 | 外观 | 选择跟随应用、松绿、暖纸或夜航。可分别开关紧凑排版、气泡着色和输入框指标。 |
 
-指标只在识别到本地 Codex 对话和输入框后显示。切到普通 ChatGPT 聊天、首页或新建页时，指标和悬浮卡片会一起收起。底栏空间不足时，指标会缩为图标或移到输入框上方。
+识别到 Codex 对话的输入框后，指标会显示在工具栏中间。已识别的 Codex 输入框暂时没有本地样本时显示横线，仍可点击查看详情。切到普通 ChatGPT 聊天、首页或新建页时，指标和悬浮卡片会一起收起。底栏空间不足时，指标会缩为图标或移到输入框上方。
 
 可按 **Alt + Shift + P** 打开面板，在「会话」中选中本地记录并点「固定到指标栏」手动指定跟踪对象。使用「取消固定」恢复自动识别。若桌面端未暴露当前对话 ID，在面板中点击「打开」也会固定该会话。原生布局和主题依赖桌面端的页面结构，客户端更新可能需要重新适配。
 

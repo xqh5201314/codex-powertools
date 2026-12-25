@@ -15,7 +15,7 @@ function mount(panelCSS,nativeCSS,options={}) {
   let open=false, tab='usage', days=7, picked=null, tracking=null, query='', archived=false, offset=0, page=0
   let token=0, command=null, data={}, route=null, confirming=null, noticeTimer, editor, box, area, focusTurn
   let hints=[],nextHintsAt=0,slotInfo=null
-  let home=true,observedPortal=null
+  let home=true,observedPortal=null,codexComposer=false
   let settings={bar:true,theme:'system',compact:false,bubbles:true}
   const ids=/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i
   const labels={completed:'已完成',inProgress:'进行中',interrupted:'已中断',failed:'失败'}
@@ -183,23 +183,20 @@ function mount(panelCSS,nativeCSS,options={}) {
     toast(type==='fork'?'正在通过 Codex 创建分支…':'正在处理…')
     refresh()
   }
-  let peek=null,sticky=false,hideTimer
-  const contextButton=btn('',()=>preview('window',true),'indicator ctx')
-  const speedButton=btn('',()=>preview('speed',true),'indicator rate')
+  let peek=null
+  const contextButton=btn('',()=>togglePopup('window'),'indicator ctx')
+  const speedButton=btn('',()=>togglePopup('speed'),'indicator rate')
   const rail=div('rail',contextButton,speedButton)
   rail.hidden=true
   const popup=div('peek')
+  popup.id='metric-details'
   popup.hidden=true
   const dock=options.dock?.(rail,()=>{if(peek)dismiss()},()=>{if(peek)placePopup()})
-  for (const [node,key,name] of [[contextButton,'window','上下文窗口'],[speedButton,'speed','会话速度与缓存']]) {
+  for (const [node,name] of [[contextButton,'上下文窗口'],[speedButton,'会话速度与缓存']]) {
     node.setAttribute('aria-label',name)
-    node.onpointerenter=()=>preview(key)
-    node.onpointerleave=hideSoon
-    node.onfocus=()=>{if (!peek) preview(key)}
-    node.onblur=hideSoon
+    node.setAttribute('aria-controls',popup.id)
+    node.setAttribute('aria-expanded','false')
   }
-  popup.onpointerenter=()=>clearTimeout(hideTimer)
-  popup.onpointerleave=hideSoon
   const drawer=el('aside','drawer')
   drawer.hidden=true
   drawer.setAttribute('aria-label','Codex Powertools')
@@ -308,13 +305,14 @@ function mount(panelCSS,nativeCSS,options={}) {
   function checkPage() {
     // Both desktop modes use the same editor. A selected Codex sidebar row
     // or a pinned thread is not evidence that the active composer is Codex.
-    const chat=!options.vscode && (!!editor?.closest('[data-chatgpt-composer],[hidden]') ||
-      /\/c(?:\/|[?#]|$)/i.test(location.pathname+location.hash))
+    const chatForm=!!editor?.closest('[data-chatgpt-composer],[hidden]')
+    codexComposer=!options.vscode && !chatForm && !!editor?.closest('[data-codex-composer-root],[data-codex-composer]')
+    const chat=!options.vscode && (chatForm || (!codexComposer && /\/c(?:\/|[?#]|$)/i.test(location.pathname+location.hash)))
     const landing=chat || !editor?.isConnected || !!editor.closest('[data-composer-placement="home"],[data-composer-placement="new"],[inert],[aria-hidden="true"]')
     const current=landing?null:identify()
     const prior=hints
-    const unknown=!options.vscode && !landing && !current &&
-      !editor.closest('[data-codex-composer-root],[data-codex-composer],form[data-thread-find-composer]') &&
+    const unknown=!options.vscode && !landing && !current && !codexComposer &&
+      !editor.closest('form[data-thread-find-composer]') &&
       !area?.querySelector('[data-turn-id],[data-turn-key],[data-chatgpt-conversation-turn-id]')
     if (landing || unknown || current) hints=[]
     else if (route || Date.now()>=nextHintsAt) {
@@ -355,7 +353,7 @@ function mount(panelCSS,nativeCSS,options={}) {
       navigation?.disconnect()
       observedPortal=null
       const attrs=['data-composer-placement','data-conversation-id','aria-hidden','inert']
-      if (!options.vscode) attrs.push('data-chatgpt-composer','data-thread-id','hidden')
+      if (!options.vscode) attrs.push('data-chatgpt-composer','data-codex-composer-root','data-thread-id','hidden')
       for (let n=editor;n && n!==document.body;n=n.parentElement) {
         navigation.observe(n,{childList:n!==editor,attributes:true,attributeFilter:attrs})
       }
@@ -363,7 +361,9 @@ function mount(panelCSS,nativeCSS,options={}) {
       if (editor && editor!==box) observer?.observe(editor)
     }
     checkPage()
-    const hide=!settings.bar || (open && (options.vscode || innerWidth<=1120)) || home || !data.active
+    // The desktop can mount an identified Codex composer before it writes
+    // local usage. Keep the two controls usable without borrowing other data.
+    const hide=!settings.bar || (open && (options.vscode || innerWidth<=1120)) || home || (!data.active && !codexComposer)
     if (dock) {
       if (hide) dock.reset()
       else dock.update(editor,box,data.active)
@@ -446,18 +446,17 @@ function mount(panelCSS,nativeCSS,options={}) {
     popup.style.top=Math.max(6,Math.round(below?trigger.bottom+6:trigger.top-popup.offsetHeight-6))+'px'
   }
   function dismiss() {
-    clearTimeout(hideTimer)
-    peek=null;sticky=false;popup.hidden=true;previousPeek=''
+    peek=null;popup.hidden=true;previousPeek=''
+    contextButton.setAttribute('aria-expanded','false')
+    speedButton.setAttribute('aria-expanded','false')
   }
-  function hideSoon() {
-    clearTimeout(hideTimer)
-    if (!sticky) hideTimer=setTimeout(dismiss,220)
-  }
-  function preview(key,hold=false) {
-    clearTimeout(hideTimer)
-    if (hold && sticky && peek===key) {dismiss();return}
-    if (key!==peek) {popup.scrollTop=0;previousPeek='';options.wake?.()}
-    sticky=hold || (sticky && peek===key);peek=key
+  function togglePopup(key) {
+    if (peek===key || rail.hidden) {dismiss();return}
+    peek=key
+    contextButton.setAttribute('aria-expanded',String(key==='window'))
+    speedButton.setAttribute('aria-expanded',String(key==='speed'))
+    popup.scrollTop=0;previousPeek=''
+    options.wake?.()
     drawPopup()
   }
   function drawPopup() {
@@ -555,7 +554,7 @@ function mount(panelCSS,nativeCSS,options={}) {
     if (!s) return [div('peektitle muted','会话统计'),txt('请选择一个本地会话来查看速度和缓存趋势。','sub'),choose()]
     const a=s.series
     const avg=a.length?a.reduce((n,p)=>n+p.speed,0)/a.length:null
-    const charge=btn(typeof s.cost==='number'?'$'+s.cost.toFixed(3):s.cost===null?'暂不可用':'点击查询',()=>{sticky=true;send('cost',{id:data.active})},'mini green',null,'通过 Codex 查询本会话参考费用')
+    const charge=btn(typeof s.cost==='number'?'$'+s.cost.toFixed(3):s.cost===null?'暂不可用':'点击查询',()=>send('cost',{id:data.active}),'mini green',null,'通过 Codex 查询本会话参考费用')
     const chart=div('spark',div('spread sub',span('','近期吞吐与缓存'),span('','近 '+a.length+' 次均值 '+speedText(avg))),
       a.length?curves(a):div('empty','没有可用的计时记录'),
       div('row sub',span('key',span('dot blue'),'速度 (tok/s)'),span('key',span('dot green'),'缓存命中率 (%)')),
@@ -749,9 +748,9 @@ function mount(panelCSS,nativeCSS,options={}) {
   function reposition() {
     if (!frame) frame=requestAnimationFrame(()=>{frame=0;if(!document.hidden) place()})
   }
-  function resized() {
-    dock?.reset()
-    reposition()
+  function visibilityChanged() {
+    if (document.hidden) dock?.reset()
+    else reposition()
   }
   const observer=options.vscode ? new ResizeObserver(reposition) : null
   const navigation=new MutationObserver(records=>{
@@ -761,12 +760,12 @@ function mount(panelCSS,nativeCSS,options={}) {
     }
   })
   window.addEventListener('keydown',keyboard,true)
-  window.addEventListener('resize',resized)
+  window.addEventListener('resize',reposition)
   if (!options.vscode) {
     window.addEventListener('hashchange',reposition)
     window.addEventListener('popstate',reposition)
   }
-  if (dock) document.addEventListener('visibilitychange',resized)
+  if (dock) document.addEventListener('visibilitychange',visibilityChanged)
   globalThis.__powertools={
     poll() {
       if (open && tab==='thread' && data.thread?.status==='inProgress') {
@@ -804,10 +803,10 @@ function mount(panelCSS,nativeCSS,options={}) {
       host.remove()
       dismiss();window.removeEventListener('pointerdown',onOutside,true)
       window.removeEventListener('keydown',keyboard,true)
-      window.removeEventListener('resize',resized)
+      window.removeEventListener('resize',reposition)
       window.removeEventListener('hashchange',reposition)
       window.removeEventListener('popstate',reposition)
-      if (dock) document.removeEventListener('visibilitychange',resized)
+      if (dock) document.removeEventListener('visibilitychange',visibilityChanged)
       clearTimeout(paintTimer)
       observer?.disconnect()
       navigation?.disconnect()

@@ -82,7 +82,7 @@ test('worker replies with stats, then sends only deltas to the correct VS Code v
   assert.equal((await send(9,1)).data.active,id)
 })
 
-test('inline metrics read a bounded tail of only the active thread; hover loads its full totals',async t=>{
+test('inline metrics read a bounded tail of only the active thread; opening details loads its full totals',async t=>{
   const root=temp(t),{file}=fixture(root)
   const text=fs.readFileSync(file,'utf8')
   const big=JSON.stringify({type:'irrelevant',payload:{text:'*'.repeat(3*1024*1024)}})+'\n'

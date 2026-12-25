@@ -80,11 +80,16 @@ if __name__=='__main__':
         originals=[]
         for i,source in enumerate([examples[0],examples[-1],examples[-1]]):
             version=extension_info(source) if i<2 else '99.0.1'
+            # VS Code can remove older installations on restart. Simulate
+            # the old registration in the temporary profile in that case.
+            if i==0 and len(examples)==1:
+                version='0.0.1'
             folder=registry/('openai.chatgpt-'+version+'-linux-x64')
             bundle=sample(folder,source)
-            if i==2:
+            if version!=extension_info(source):
                 pkg=folder/'package.json'
                 pkg.write_text(json.dumps(dict(json.loads(pkg.read_text()),version=version)))
+            if i==2:
                 host=folder/HOST
                 host.write_bytes(host.read_bytes().replace(b'async initializeWebview(',b'async unknownInitializer('))
             originals.append({name:(folder/name).read_bytes() for name in [HOST,bundle]})

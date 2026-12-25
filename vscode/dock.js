@@ -74,12 +74,15 @@ function createToolbarDock(rail,onHide,onPlace) {
   // React to late styles/fonts before the changed buttons are painted. We
   // only write to our separate shadow tree, never to an observed control.
   const edges=new ResizeObserver(()=>{if (ready) inspect();else schedule()})
-  function draw(s) {
+  function draw(s,stable) {
     // Only expose the controls after sizing and positioning, in the same
     // frame. Their vertical origin is always the bottom edge of the webview.
     const text=rail.textContent
     const fits=r=>r.left>=s.start-1 && r.right<=s.start+s.width+1 && Math.abs(r.top+r.height/2-s.y)<1
-    if (ready && reading===text && fits(rail.getBoundingClientRect())) return
+    if (ready && stable && reading===text && fits(rail.getBoundingClientRect())) {
+      onPlace()
+      return
+    }
     rail.hidden=false
     const style=rail.style
     let width=0
@@ -110,26 +113,33 @@ function createToolbarDock(rail,onHide,onPlace) {
       return
     }
     const stable=last && s.left===last.left && s.right===last.right &&
+      last.viewport===innerWidth && last.height===innerHeight &&
       Math.abs(last.y-s.y)<1 && Math.abs(last.start-s.start)<1 &&
       Math.abs(last.width-s.width)<1 && Math.abs(last.center-s.center)<1
     if (!stable) {
-      conceal()
+      // Only wait on entry. During a resize, move an already visible rail
+      // directly between the new button bounds without hiding its popup.
       since=now;frames=0
       if (s.left!==last?.left || s.right!==last?.right) {
         edges.disconnect()
+        edges.observe(scope,{box:'border-box'})
         edges.observe(s.left,{box:'border-box'});edges.observe(s.right,{box:'border-box'})
       }
-      last=s
+      last={...s,viewport:innerWidth,height:innerHeight}
     }
     if (!ready && (++frames<3 || now-since<110)) {schedule();return}
-    draw(s)
+    draw(s,stable)
   }
   function update(editor,box,id) {
     const parent=editor?.closest('[data-composer-rows],form,[data-codex-composer-root],[data-testid="composer"],[data-composer-container]') ||
       editor?.closest('[data-composer-body]') || box
     if (!parent || parent===document.body || !id) {reset();return}
-    if (scope!==parent || field!==editor || thread!==id) {
-      reset()
+    if (thread!==id) reset()
+    if (scope!==parent || field!==editor) {
+      // A responsive breakpoint can remount controls in the same thread.
+      changes.disconnect()
+      edges.disconnect()
+      last=null
       scope=parent;field=editor;thread=id
       deadline=performance.now()+1400
       changes.observe(scope,{subtree:true,childList:true,attributes:true,

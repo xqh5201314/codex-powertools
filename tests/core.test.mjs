@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {mkdtempSync,rmSync,readFileSync,writeFileSync,appendFileSync,statSync,renameSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,rmSync,readFileSync,writeFileSync,appendFileSync,statSync,renameSync,existsSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
 import {DatabaseSync} from 'node:sqlite'
 import {zstdCompressSync} from 'node:zlib'
 import {record,ingest,points,windows,chooseWindows,aggregate,readLog} from '../lib/metrics.mjs'
@@ -128,6 +129,48 @@ test('restricts accepted windows and settings',()=>{
   for(const u of ['app://-/index.html#/local/'+id,'app://-/local/'+id,'app://-/']) assert.ok(appPage(u))
   for(const u of ['file:///tmp/page','https://example.org','app://evil/index.html','app://-/other','app://trusted@-/index.html']) assert.ok(!appPage(u))
   assert.deepEqual(prefs({theme:'fake',compact:true,bubbles:3,bar:'OFF'}),{theme:'system',compact:true,bubbles:true,bar:true})
+})
+
+test('Linux desktop icon opt-in, link forwarding, conflict handling and exact restore',
+  {skip:!existsSync(new URL('../install.sh',import.meta.url))}, t=>{
+  const home=temp(t),data=join(home,'.local/share'),dir=join(data,'codex-powertools')
+  const entry=join(data,'applications/chatgpt.desktop')
+  const backup=join(dir,'chatgpt.desktop.original')
+  mkdirSync(join(data,'applications'),{recursive:true})
+  const original=`[Desktop Entry]\nName=ChatGPT\nType=Application\nExec=${home}/.local/bin/chatgpt %U\nMimeType=x-scheme-handler/codex;\n`
+  writeFileSync(entry,original)
+  const env={HOME:home,PATH:'/usr/bin:/bin',CPT_APP:'/usr/bin/echo',CPT_CLI:'/usr/bin/true',CPT_NODE:'/usr/bin/echo'}
+  function invoke(command,args=[],ok=true) {
+    const result=spawnSync(command,args,{env,cwd:new URL('../',import.meta.url),encoding:'utf8'})
+    assert.equal(result.status===0,ok,result.stderr || result.error?.message)
+    return result.stdout.trim()
+  }
+  invoke('./install.sh')
+  assert.equal(readFileSync(entry,'utf8'),original)
+  invoke('./install.sh',['--chatgpt-icon'])
+  const modified=readFileSync(entry,'utf8')
+  assert.equal(modified,original.replace(`${home}/.local/bin/chatgpt`,`"${dir}/run" --desktop`))
+  invoke('./install.sh',['--chatgpt-icon'])
+  assert.equal(readFileSync(backup,'utf8'),original)
+  const uri='codex://threads/'+id
+  const launcher=join(dir,'run')
+  assert.ok(invoke(launcher,['--desktop',uri]).endsWith('--desktop '+uri))
+  invoke(launcher,['--desktop','--check'],false)
+  const helperLock=join(dir,'.powertools-install')
+  const updater=join(home,'.local/opt/.chatgpt-updater')
+  mkdirSync(updater,{recursive:true})
+  const appLock=join(updater,'in-use.lock')
+  assert.equal(invoke('/usr/bin/flock',[helperLock,'/usr/bin/flock','-s',appLock,launcher,'--desktop',uri]),uri)
+  const restart=invoke('/bin/bash',['-c',
+    'exec 8<"$1"; flock 8; (sleep 0.25; flock -u 8) & "$2" --desktop "$3"', 'test',helperLock,launcher,uri])
+  assert.ok(restart.endsWith('--desktop '+uri),'wait for a closing helper and relaunch enhanced')
+  appendFileSync(entry,'# edited externally\n')
+  invoke('./uninstall.sh',[],false)
+  assert.equal(readFileSync(entry,'utf8'),modified+'# edited externally\n')
+  writeFileSync(entry,modified)
+  invoke('./uninstall.sh')
+  assert.equal(readFileSync(entry,'utf8'),original)
+  assert.equal(existsSync(launcher),false)
 })
 
 test('real desktop CLI forks a temporary history only through the chosen turn', {skip:!process.env.CPT_CLI}, async t=>{

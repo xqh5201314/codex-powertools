@@ -4,6 +4,10 @@ base="$(cd -- "$(dirname -- "$0")" && pwd)"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 dest="$data/codex-powertools"
 entry="$data/applications/codex-powertools.desktop"
+if [[ $# -gt 1 || ( $# == 1 && $1 != --chatgpt-icon ) ]]; then
+  echo '用法  ./install.sh [--chatgpt-icon]' >&2
+  exit 1
+fi
 if [[ "$data" != /* || "$data" == *['"%\`$']* ]]; then
   echo '不支持此桌面安装路径。可直接执行 ./run。' >&2
   exit 1
@@ -22,7 +26,7 @@ mkdir -p "$data/applications"
 printf '%s\n' 'codex-powertools' > "$dest/.powertools-install"
 install -m 700 "$base/run" "$base/uninstall.sh" "$dest/"
 install -m 600 "$base/main.mjs" "$base/README.md" "$dest/"
-install -m 600 "$base"/lib/*.mjs "$dest/lib/"
+install -m 600 "$base"/lib/*.mjs "$base/lib/desktop-entry.sh" "$dest/lib/"
 install -m 600 "$base"/ui/* "$dest/ui/"
 install -m 600 "$base"/tests/*.mjs "$dest/tests/"
 install -m 600 "$base"/previews/*.png "$dest/previews/"
@@ -42,3 +46,6 @@ DESKTOP
 chmod 644 "$entry"
 if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$entry"; fi
 printf '已安装 %s\n' "$entry"
+if [[ ${1:-} == --chatgpt-icon ]]; then
+  bash "$dest/lib/desktop-entry.sh" install
+fi

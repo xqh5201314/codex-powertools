@@ -14,6 +14,25 @@ if [ "${1:-}" = "--test" ]; then
   shift
   exec "$node_path" --disable-warning=ExperimentalWarning "$here/tests/core.test.mjs" "$@"
 fi
+# The desktop entry also handles codex:// links. A second invocation should
+# just focus the running app or forward its links via the stock launcher.
+if [[ ${1:-} == --desktop ]]; then
+  for uri in "${@:2}"; do
+    [[ $uri == codex://* ]] || { echo '桌面入口只接受 codex:// 链接。' >&2; exit 1; }
+  done
+  if [[ -f "$here/.powertools-install" ]]; then
+    exec 9<"$here/.powertools-install"
+    if ! /usr/bin/flock -n 9; then
+      # A closing helper can briefly outlive the desktop. If the app's
+      # shared update lock is free, wait for the old helper before starting.
+      app_lock="$HOME/.local/opt/.chatgpt-updater/in-use.lock"
+      if [[ ! -f $app_lock ]] || ! /usr/bin/flock -n "$app_lock" /usr/bin/true ||
+         ! /usr/bin/flock -w 3 9; then
+        exec "$CPT_APP" "${@:2}"
+      fi
+    fi
+  fi
+fi
 # The system launcher checks every executable inside the live installation.
 # Give its existing pending-update step the first turn, before starting its Node.
 case "${1:-}" in

@@ -9,6 +9,7 @@ const app=process.env.CPT_APP
 const cli=process.env.CPT_CLI
 const store=new LocalStore()
 const argv=process.argv.slice(2)
+const links=argv.filter(value=>value.startsWith('codex://'))
 
 function warn(message) {
   console.error(message)
@@ -27,14 +28,14 @@ if (argv.includes('--check')) {
     withUsage:info.stats.requests>0,skippedRows:list.reduce((n,t)=>n+t.skipped,0),
     errors:info.state.errors},null,2))
   if (store.state.errors || !existsSync(app) || !existsSync(cli)) process.exitCode=1
-} else if (argv.some(v=>!['--debug','--desktop'].includes(v))) {
+} else if (argv.some(v=>!['--debug','--desktop'].includes(v) && !links.includes(v))) {
   console.log('用法  ./run [--check | --test | --debug | --desktop]')
 } else if (!existsSync(app) || !existsSync(cli)) {
   warn('找不到桌面端或 Codex CLI，请核对 CPT_APP 和 CPT_CLI。')
   process.exitCode=1
 } else {
   const context={store,app,debug:argv.includes('--debug'),settings:await preferences(),rpc:(method,params)=>request(cli,method,params)}
-  const pipe=new Pipe(app,[],{cwd:process.env.HOME})
+  const pipe=new Pipe(app,links,{cwd:process.env.HOME})
   let warned=false
   const timer=setTimeout(()=>{
     warned=true

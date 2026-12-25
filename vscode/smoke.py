@@ -63,17 +63,28 @@ TEST_UI="""
       if (!shown(indicator)) return
       const left=root.querySelector('.ctx')
       const right=root.querySelector('.rate')
-      left.dispatchEvent(new MouseEvent('pointerenter'))
-      const context=root.querySelector('.peek').textContent.includes('缓存复用上下文')
-      right.dispatchEvent(new MouseEvent('pointerenter'))
-      const rate=root.querySelector('.peek').textContent.includes('最近速度') && !!root.querySelector('.curves')
       const position=root.querySelector('.rail').dataset.position
       const measured=right.textContent.includes('333.3')
-      checks.context=context; checks.chart=rate; checks.measured=measured
       const centered=Math.abs(rail.left+rail.width/2-innerWidth/2)<2
       const clear=rail.left>tools.firstElementChild.getBoundingClientRect().right && rail.right<tools.lastElementChild.getBoundingClientRect().left
-      if (context && rate && measured && position==='toolbar' && centered && clear) {
+      if (measured && position==='toolbar' && centered && clear) {
         clearInterval(smoke)
+        const pop=root.querySelector('.peek')
+        // Call the button handler in this isolated fixture. The desktop
+        // integration test drives physical mouse events through Chromium.
+        const press=node=>node.onclick({isTrusted:true,stopPropagation(){}})
+        left.dispatchEvent(new MouseEvent('pointerenter'))
+        right.focus({preventScroll:true})
+        const quiet=pop.hidden && !surface.poll().view.detail
+        press(left)
+        right.dispatchEvent(new MouseEvent('pointerenter'))
+        checks.context=shown(pop) && pop.textContent.includes('缓存复用上下文')
+        press(right)
+        checks.chart=shown(pop) && pop.textContent.includes('最近速度') && !!root.querySelector('.curves')
+        press(right)
+        checks.clickOnly=quiet && pop.hidden && !surface.poll().view.detail
+        press(right)
+        checks.measured=measured
         // Simulate live updates while the user reads the middle and bottom
         // of a long panel. Keep the real Codex message path for the diff test.
         clearTimeout(timer)
@@ -82,7 +93,6 @@ TEST_UI="""
         const wait=ms=>new Promise(r=>setTimeout(r,ms))
         const deliver=payload=>surface.update({settings:{theme:'system',bar:true,bubbles:true},
           state:{scanning:false},count:25,active:'THREAD_ID',...payload},surface.poll().view.token)
-        const pop=root.querySelector('.peek')
         const constraint=new CSSStyleSheet()
         constraint.replaceSync('.peek{max-height:140px!important}')
         root.adoptedStyleSheets=[...root.adoptedStyleSheets,constraint]
@@ -96,6 +106,24 @@ TEST_UI="""
         await wait(290)
         checks.popupStable=py>0 && py===pop.scrollTop && chart && chart===pop.querySelector('.spark') && pop.textContent.includes('45.0')
         checks.popup=[py,pop.scrollTop,chart===pop.querySelector('.spark'),pop.textContent.includes('45.0')]
+        // Drag both ways across compact/full breakpoints. No extra poll
+        // between resize frames, and the open card must stay anchored.
+        let dropped=0
+        const widths=[400,360,318,275,238,213,191,174,191,213,238,275,318,360,400]
+        for (const width of widths) {
+          preview.style.width=width+'px'
+          window.dispatchEvent(new Event('resize'))
+          if (!shown(indicator)) dropped++
+          await shot()
+          const bounds=indicator.getBoundingClientRect()
+          if (!shown(indicator) || indicator.dataset.position!=='toolbar' || !shown(pop) ||
+              pop.scrollTop!==py || bounds.left<=tools.firstElementChild.getBoundingClientRect().right ||
+              bounds.right>=tools.lastElementChild.getBoundingClientRect().left ||
+              Math.abs(bounds.top+bounds.height/2-tools.getBoundingClientRect().top-tools.offsetHeight/2)>2) dropped++
+        }
+        checks.resizeDrops=dropped
+        checks.resized=dropped===0 && Math.abs(indicator.getBoundingClientRect().left+
+          indicator.getBoundingClientRect().width/2-innerWidth/2)<2 && shown(right.querySelector('.unit'))
         window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP',altKey:true,shiftKey:true}))
         const body=root.querySelector('.body')
         const models=Array.from({length:50},(_,i)=>({name:'Test '+i,total:100,requests:1,input:100,cached:50}))
@@ -232,7 +260,8 @@ TEST_UI="""
           Math.abs(final.top+final.height/2-settledY)<2 && final.left>leading.getBoundingClientRect().right &&
           final.right<trailing.getBoundingClientRect().left && field.getBoundingClientRect().top===rect.top &&
           field.getBoundingClientRect().height===rect.height && shown(left.querySelector('.reading')) && shown(right.querySelector('.reading'))
-        if (!checks.popupStable || !checks.middle || !checks.bottom || !checks.home || !checks.switched ||
+        if (!checks.clickOnly || !checks.context || !checks.chart || !checks.resized ||
+            !checks.popupStable || !checks.middle || !checks.bottom || !checks.home || !checks.switched ||
             !checks.inline || !checks.stableEntry || !checks.narrowInline || !checks.compact || !checks.tooSmall || !checks.stacked) {
           send({seq:9999999,bridge,scene:{checks,view:{id:'THREAD_ID',open:false}}})
           return
@@ -264,11 +293,11 @@ exports.run=async function(){
   for (let i=0;i<48;i++) {
     await pause(400)
     const status=fs.readFileSync(process.env.CPT_RESULT,'utf8')
-    if (/client 9999999 .*"(stableEntry|narrowInline|compact|tooSmall|stacked|inline|popupStable|middle|bottom|home|switched)":false/.test(status))
+    if (/client 9999999 .*"(clickOnly|context|chart|resized|stableEntry|narrowInline|compact|tooSmall|stacked|inline|popupStable|middle|bottom|home|switched)":false/.test(status))
       throw Error('Failed sidebar assertions')
     const doc=vscode.window.activeTextEditor?.document
     if (doc?.languageId==='diff' && doc.getText().includes('CPT_SAMPLE_ADDED')) {
-      note('PASS toolbar, narrow composer, context, chart, stable popup + middle + bottom scrolling, home, stale reply, two animated switches, turn lookup and diff editor')
+      note('PASS toolbar, click-only cards, continuous resize, narrow composer, context, chart, stable popup + middle + bottom scrolling, home, stale reply, two animated switches, turn lookup and diff editor')
       return
     }
   }
