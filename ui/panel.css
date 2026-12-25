@@ -1,14 +1,16 @@
 :host{
   all:initial;position:fixed;inset:0;z-index:2147483600;pointer-events:none;color-scheme:light;
   font:13px/1.55 system-ui,-apple-system,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;
-  font-variant-numeric:tabular-nums;-webkit-app-region:no-drag;--accent:#087a62;--bg:#fff;--ink:#1b2927;--muted:#677573;
+  font-variant-numeric:tabular-nums;--accent:#087a62;--bg:#fff;--ink:#1b2927;--muted:#677573;
   --line:#e4eae8;--soft:#f4f7f6;--warn:#b15024;--shadow:#1a392321;--alt:#5278c6;--ring:#e2eee9;
 }
 :host([data-dark]){color-scheme:dark;--accent:#63d5b1;--bg:#202422;--ink:#edf2ef;--muted:#a2afaa;--line:#373f3b;--soft:#2a312e;--warn:#f6ad79;--alt:#95b9ff;--ring:#37443e;--shadow:#0004}
 :host([data-ui="paper"]){--accent:#995025;--bg:#fffcf5;--ink:#473524;--line:#eee2cd;--soft:#f7f1e5;--muted:#876e52;--ring:#f1e4cd}
 :host([data-ui="spruce"]){--bg:#fbfffd;--soft:#edf7f2;--ink:#12372e;--line:#d7eade;--accent:#00775c}
 :host([data-ui="night"]){--bg:#131c2a;--soft:#1e2a3b;--ink:#e1ebfa;--muted:#9fafc6;--line:#344153;--accent:#86caff;--alt:#a699fd;--ring:#304054}
-*,*:before,*:after{box-sizing:border-box;-webkit-app-region:no-drag}
+*,*:before,*:after{box-sizing:border-box}
+/* The host spans the window. Only interactive surfaces exclude native drags. */
+.rail,.peek,.drawer{-webkit-app-region:no-drag}
 [hidden]{display:none!important}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;border:0;border-radius:8px;background:transparent;transition:box-shadow .13s;color:var(--ink);white-space:nowrap}

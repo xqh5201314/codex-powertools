@@ -38,6 +38,16 @@ try {
   const run=frame.evaluate
   const send=(method,params)=>pipe.send(method,params,frame.sessionId)
   const shadow=`document.getElementById('codex-powertools').shadowRoot`
+  // Electron subtracts no-drag rectangles even with pointer-events: none.
+  // A full-window host must leave the native title bar alone in every mode.
+  const assertDragRegions=async()=>{
+    const regions=await run(`(()=>{
+      const root=${shadow}
+      return [root.host,...root.querySelectorAll('.rail,.peek,.drawer')].map(node=>getComputedStyle(node).webkitAppRegion)
+    })()`)
+    assert.equal(regions[0],'none','the overlay must preserve the desktop drag region')
+    assert.deepEqual(regions.slice(1),['no-drag','no-drag','no-drag'],'only the indicators, popup and drawer exclude drags')
+  }
   const assertHidden=async label=>{
     assert.ok(await run(`(()=>{
       const root=${shadow}
@@ -49,6 +59,7 @@ try {
   await assertHidden('never paint a placeholder before the first poll')
   await tick(frame,context)
   await assertHidden('no badges on signed-out screen')
+  await assertDragRegions()
   console.log('Attached to signed-out desktop without showing a badge')
   await send('Emulation.setDeviceMetricsOverride',{width:1240,height:820,deviceScaleFactor:1,mobile:false})
   await run(`(()=>{
@@ -132,6 +143,7 @@ try {
   assert.equal(await run('globalThis.__powertools.poll().view.detail'),false)
   await click('.ctx')
   assert.ok(await run(shadow+`.querySelector('.peek').textContent.includes('缓存复用上下文')`))
+  await assertDragRegions()
   await shot('context')
   await hover('.rate')
   assert.equal(await run('globalThis.__powertools.poll().health.peek'),'window','hover must not switch the card')
@@ -152,6 +164,7 @@ try {
   await click('.rate')
   await click('.peek .more')
   await has('模型分布')
+  await assertDragRegions()
   await shot('usage')
   await click('[data-tab="thread"]')
   await has('运行回归测试')

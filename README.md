@@ -32,6 +32,8 @@ VS Code 版是非官方改动，会备份并修改本机 Codex 扩展文件。�
 
 也可以只运行 `./run`，或者安装后在应用菜单搜索 `Codex Powertools`。安装程序将独立副本放在 `~/.local/share/codex-powertools`，创建单独的桌面入口。再次安装可以更新副本。运行 `./uninstall.sh` 移除该入口和已安装副本，配置和导出文件保留。
 
+如果旧版增强窗口无法拖动标题栏，更新后请完全退出桌面端，再从增强入口启动。新版本只在指标、详情卡片和统计面板上禁用窗口拖动。
+
 如果希望原 **ChatGPT** 图标也加载增强版，可运行 `./install.sh --chatgpt-icon`。该选项仅适配通过 `~/.local/bin/chatgpt %U` 启动的用户级 `chatgpt.desktop`。原文件会备份至 `~/.local/share/codex-powertools/chatgpt.desktop.original`，保留 `codex://` 链接处理。运行 `bash ~/.local/share/codex-powertools/lib/desktop-entry.sh restore` 可单独还原图标。卸载时也会还原。若有其他程序改动入口，安装和还原都会停止并保留备份。路径遵循 `XDG_DATA_HOME`。
 
 增强启动器在内置 Node.js 运行前，先允许本机原更新器应用已准备好的版本，以免它把 Node.js 误判为仍在运行的客户端。启动时沿用当前用户的 `~/.local/bin/chatgpt`，原应用的常规更新机制仍生效。已经启动原版时，增强入口无法接管现有窗口，请保存工作并正常退出后再启动。该程序不会强制关闭已有窗口。若安装位置不同，手动启动时可以指定 `CPT_APP`、`CPT_CLI`、`CPT_NODE`。
