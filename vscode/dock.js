@@ -8,7 +8,10 @@ function createToolbarDock(rail,onHide,onPlace) {
 
   function slot() {
     if (!field?.isConnected || !scope?.isConnected || !field.getClientRects().length ||
-        field.closest('[inert],[aria-hidden="true"],[data-composer-placement="home"],[data-composer-placement="new"],[data-model-picker-pending="true"]')) return
+        field.closest('[inert],[aria-hidden="true"],[data-composer-placement="home"],[data-composer-placement="new"]')) return
+    // Sending can refresh the model picker without moving the row. Once
+    // mounted, use the actual gap between the controls during that refresh.
+    if (!ready && field.closest('[data-model-picker-pending="true"]')) return
     const area=scope.getBoundingClientRect()
     const input=field.getBoundingClientRect()
     const floor=innerHeight-Math.min(175,Math.max(86,innerHeight*.22))

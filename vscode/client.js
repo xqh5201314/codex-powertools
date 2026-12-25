@@ -38,16 +38,23 @@ export function start(send) {
   }
   function visible() {schedule(50)}
   function navigated(e) {
-    if (!e.composedPath().includes(document.getElementById('codex-powertools'))) schedule(360)
+    if (e.composedPath().includes(document.getElementById('codex-powertools'))) return
+    if (pending) dirty=true
+    else schedule(360)
+  }
+  function onEnter(e) {
+    if (e.key==='Enter' && !e.shiftKey && !e.isComposing && e.target.closest?.('[data-cpt-editor]')) navigated(e)
   }
   document.addEventListener('visibilitychange',visible)
   document.addEventListener('click',navigated,true)
+  document.addEventListener('keydown',onEnter,true)
   window.addEventListener('pagehide',()=>{
     closed=true
     clearTimeout(timer)
     window.removeEventListener('message',receive,true)
     document.removeEventListener('visibilitychange',visible)
     document.removeEventListener('click',navigated,true)
+    document.removeEventListener('keydown',onEnter,true)
     surface.destroy()
   },{once:true})
   step()

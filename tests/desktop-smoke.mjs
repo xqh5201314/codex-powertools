@@ -105,6 +105,21 @@ try {
     return [Math.abs(a.left+a.width/2-b.left-b.width/2),Math.abs(a.top+a.height/2-c.top-c.height/2)]
   })()`)
   assert.ok(geometry.every(n=>n<2),'centered on composer toolbar')
+  assert.ok(await run(`(()=>{
+    const api=globalThis.__powertools
+    const rail=${shadow}.querySelector('.rail')
+    const field=document.querySelector('main[data-thread-id] .ProseMirror')
+    const token=api.poll().view.token
+    const stable=()=>rail.offsetWidth>0 && rail.textContent.includes('10.0%') && rail.textContent.includes('333.3')
+    if (!stable()) return false
+    field.replaceWith(field.cloneNode(true))
+    for (const active of ['${id}',null]) {
+      if (!api.update({active,status:'inProgress',context:null,live:null,settings:{bar:true,theme:'system'}},token) || !stable()) return false
+    }
+    return true
+  })()`),'retains both samples across composer replacement and missing send-time data')
+  frame.key=null
+  await tick(frame,context)
   const hover=async selector=>{
     const [x,y]=await run(`(()=>{const r=${shadow}.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y})
@@ -200,7 +215,8 @@ try {
   await run(`${form}.setAttribute('data-codex-composer-root','');${toolbar}.style.display='flex'`)
   await tick(frame,context)
   assert.ok(await run(shadow+`.querySelector('.rail').offsetWidth>0`),'Codex composer can be used before the first local sample')
-  assert.ok(await run(shadow+`.querySelector('.ctx').textContent.includes('—')`))
+  assert.ok(await run(shadow+`.querySelector('.ctx').textContent.includes('待统计')`))
+  assert.ok(await run(shadow+`.querySelector('.rate').textContent.includes('待测速')`))
   await run(`${form}.setAttribute('data-chatgpt-composer','')`)
   await tick(frame,context)
   await assertHidden('ordinary chat takes precedence over stale Codex marker')
@@ -208,7 +224,7 @@ try {
   await tick(frame,context)
   assert.ok(await run(shadow+`.querySelector('.rail').offsetWidth>0`))
   assert.ok(await run(shadow+`.querySelector('.peek').hidden`))
-  console.log('Passed ChatGPT, stale replies, home, new, unknown thread and return to Codex')
+  console.log('Passed pending sends, ChatGPT, stale replies, home, new, first readings and return to Codex')
   console.log('Passed click-only cards, outside click, Escape, toolbar, usage, task progress, command search, fork confirmation, theme and hotkey')
 } finally {
   const done=new Promise(resolve=>pipe.process.once('exit',resolve))

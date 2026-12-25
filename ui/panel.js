@@ -16,6 +16,11 @@ function mount(panelCSS,nativeCSS,options={}) {
   let token=0, command=null, data={}, route=null, confirming=null, noticeTimer, editor, box, area, focusTurn
   let hints=[],nextHintsAt=0,slotInfo=null
   let home=true,observedPortal=null,codexComposer=false
+  // Keep just the last two readings per thread in this window. A pending
+  // response is not a new sample, and compaction invalidates the old ratio.
+  const readings=new Map()
+  const requestedId=()=> (open && tab==='thread' && picked) || tracking || route
+  const railId=()=>requestedId() || data.active
   let settings={bar:true,theme:'system',compact:false,bubbles:true}
   const ids=/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i
   const labels={completed:'已完成',inProgress:'进行中',interrupted:'已中断',failed:'失败'}
@@ -24,7 +29,7 @@ function mount(panelCSS,nativeCSS,options={}) {
   const num=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1000?(n/1000).toFixed(1)+'K':countText(n)
   const pct=n=>n==null || !Number.isFinite(n)?'—':Math.round(n*100)+'%'
   const ratio=o=>o?.input?o.cached/o.input:null
-  const occupancy=o=>o?.capacity?o.tokens/o.capacity:null
+  const occupancy=o=>o?.capacity>0 && Number.isFinite(o.tokens)?o.tokens/o.capacity:null
   const dt=(n,day=true)=>n?new Date(n).toLocaleString('zh-CN',{...(day?{month:'numeric',day:'numeric'}:{}),hour:'2-digit',minute:'2-digit',hour12:false}):'—'
   const short=n=>new Date(n).toLocaleString('zh-CN',{month:'numeric',day:'numeric'})
   const duration=ms=>ms>3600000?Math.floor(ms/3600000)+' 小时 '+Math.floor(ms/60000%60)+' 分':ms>=60000?Math.floor(ms/60000)+' 分 '+Math.floor(ms/1000%60)+' 秒':Math.max(0,Math.floor(ms/1000))+' 秒'
@@ -325,12 +330,12 @@ function mount(panelCSS,nativeCSS,options={}) {
     route=current;home=empty;confirming=null
     if (options.vscode) tracking=null
     if (!open || tab!=='thread' || !picked) {
-      data={...data,active:null,live:null,context:null,thread:null,inferred:false}
+      data={...data,active:null,live:null,context:null,contextReset:false,thread:null,inferred:false}
       if (open && tab==='thread') {previousPanel='';content.replaceChildren(div('empty',home?'请先选择会话':'正在读取本地数据…'))}
     }
     dismiss()
     previousRail=''
-    contextButton.replaceChildren();speedButton.replaceChildren()
+    if (home) {contextButton.replaceChildren();speedButton.replaceChildren()}
     refresh()
   }
   function place() {
@@ -363,10 +368,13 @@ function mount(panelCSS,nativeCSS,options={}) {
     checkPage()
     // The desktop can mount an identified Codex composer before it writes
     // local usage. Keep the two controls usable without borrowing other data.
-    const hide=!settings.bar || (open && (options.vscode || innerWidth<=1120)) || home || (!data.active && !codexComposer)
+    const id=railId()
+    const identified=codexComposer || (id && (options.vscode || readings.has(id)))
+    const hide=!settings.bar || (open && (options.vscode || innerWidth<=1120)) || home || !identified
+    if (!hide) renderRail()
     if (dock) {
       if (hide) dock.reset()
-      else dock.update(editor,box,data.active)
+      else dock.update(editor,box,id)
       return
     }
     if (rail.hidden!==hide) rail.hidden=hide
@@ -461,7 +469,7 @@ function mount(panelCSS,nativeCSS,options={}) {
   }
   function drawPopup() {
     if (!peek || rail.hidden) {popup.hidden=true;return}
-    const stamp=JSON.stringify([peek,data.active,data.context,data.live,data.inferred])
+    const stamp=JSON.stringify([peek,data.active,data.context,data.live,data.inferred,data.contextReset])
     if (previousPeek===stamp && !popup.hidden) return
     previousPeek=stamp
     const views=peek==='window'?contextView():speedView()
@@ -471,19 +479,30 @@ function mount(panelCSS,nativeCSS,options={}) {
   }
   function onOutside(e) {if (peek && !e.composedPath().includes(host)) dismiss()}
   window.addEventListener('pointerdown',onOutside,true)
+  function rememberReadings({active,context,contextReset,live}) {
+    if (!active || home) return
+    const last=readings.get(active)
+    const used=contextReset?null:occupancy(context) ?? last?.used ?? null
+    const speed=Number.isFinite(live?.speed) && live.speed>0 ? live.speed : last?.speed ?? null
+    readings.delete(active)
+    readings.set(active,{used,speed})
+    if (readings.size>16) readings.delete(readings.keys().next().value)
+  }
   function renderRail() {
-    const used=occupancy(data.context)
-    const speed=data.live?.speed
-    const stamp=JSON.stringify([used,speed,tracking,data.inferred])
+    if (home) return
+    const id=railId()
+    const {used,speed}=readings.get(id) || {}
+    const stamp=JSON.stringify([id,used,speed,tracking,data.inferred])
     if (previousRail===stamp) return
     previousRail=stamp
     const color=used==null?'var(--muted)':used>=.93?'#ee7357':used>=.75?'var(--yellow)':'var(--blue)'
     const circle=ring(used,false,true)
     circle.style.setProperty('--tone',color)
     contextButton.style.color=color
-    contextButton.replaceChildren(circle,span('reading',used==null?'—':percent(used)))
+    contextButton.replaceChildren(circle,span('reading',used==null?'待统计':percent(used)))
     speedButton.style.color=speed?'var(--green)':'var(--muted)'
-    speedButton.replaceChildren(span('meter',icon('mark',14)),span('reading',speed?speed.toFixed(1):'—'),span('unit','tok/s'))
+    speedButton.replaceChildren(span('meter',icon('mark',14)),span('reading',speed?speed.toFixed(1):'待测速'))
+    if (speed) speedButton.append(span('unit','tok/s'))
     if (tracking) contextButton.prepend(span('pulse'))
     if (options.vscode && data.inferred) contextButton.prepend(span('','≈'))
   }
@@ -503,7 +522,11 @@ function mount(panelCSS,nativeCSS,options={}) {
   function contextView() {
     const c=data.context,used=occupancy(c)
     const parts=[div('spread peektitle',span('muted','上下文窗口'),span('chip',data.partial?'正在读取完整记录…':'已压缩 '+(data.live?.compactions??'—')+' 次'))]
-    if (used==null) return [...parts,txt('当前没有可用的上下文快照，可选择一个本地会话。','sub'),choose()]
+    if (used==null) {
+      const note=data.contextReset?'上下文已压缩，等待新的用量记录。':readings.get(railId())?.used!=null?
+        '正在等待新的用量记录，指标栏显示本会话上次的占用率。':'等待本会话的第一条用量记录。'
+      return [...parts,txt(note,'sub'),choose()]
+    }
     const free=Math.max(0,c.capacity-c.tokens), cache=c.input?c.cached/c.input:null
     parts.push(div('spread contextline',span('','已使用 '+percent(used)),span('muted',tokens(c.tokens)+' / '+tokens(c.capacity))),
       trackPart(used),legend('已用上下文',c.tokens,used,'blue'),legend('剩余空间',free,free/c.capacity,'free'),
@@ -551,19 +574,21 @@ function mount(panelCSS,nativeCSS,options={}) {
   }
   function speedView() {
     const s=data.live
-    if (!s) return [div('peektitle muted','会话统计'),txt('请选择一个本地会话来查看速度和缓存趋势。','sub'),choose()]
-    const a=s.series
+    const last=readings.get(railId())?.speed
+    const recent=s?.speed>0?speedText(s.speed):last?speedText(last)+'（上次）':'待测速'
+    if (!s) return [div('peektitle muted','会话统计'),metricLine('最近速度',recent),txt('等待本会话的输出计时记录。','sub'),choose()]
+    const a=s.series || []
     const avg=a.length?a.reduce((n,p)=>n+p.speed,0)/a.length:null
     const charge=btn(typeof s.cost==='number'?'$'+s.cost.toFixed(3):s.cost===null?'暂不可用':'点击查询',()=>send('cost',{id:data.active}),'mini green',null,'通过 Codex 查询本会话参考费用')
     const chart=div('spark',div('spread sub',span('','近期吞吐与缓存'),span('','近 '+a.length+' 次均值 '+speedText(avg))),
       a.length?curves(a):div('empty','没有可用的计时记录'),
       div('row sub',span('key',span('dot blue'),'速度 (tok/s)'),span('key',span('dot green'),'缓存命中率 (%)')),
       div('divider'),div('spread sub','输出 '+tokens(a.at(-1)?.output),'最近首 Token '+(s.firstToken?(s.firstToken/1000).toFixed(1)+' 秒':'—')))
-    if (data.partial) return [div('peektitle muted','正在读取本会话完整统计…'),metricLine('最近速度',speedText(s.speed)),chart,more()]
+    if (data.partial) return [div('peektitle muted','正在读取本会话完整统计…'),metricLine('最近速度',recent),chart,more()]
     return [div('peektitle muted','会话统计'),metricLine('轮次 / 步数',s.turns+' / '+s.requests),
       metricLine('实际模型',s.model || '—'),metricLine('累计 Token',num(s.total)),metricLine('参考费用',charge),
       metricLine('平均速度',speedText(s.mean)),metricLine('峰值速度',speedText(s.peak)),
-      metricLine('最近速度',speedText(s.speed)),chart,metricLine('缓存命中',percent(s.cache)),
+      metricLine('最近速度',recent),chart,metricLine('缓存命中',percent(s.cache)),
       div('spread',small('按日志时间估算吞吐'),more()),div('divider'),
       metricLine('模型用时',elapsed(s.modelMs)),metricLine('工具用时',elapsed(s.toolMs)),
       metricLine('首 Token 延迟',s.firstToken?(s.firstToken/1000).toFixed(1)+' 秒':'—')]
@@ -774,7 +799,7 @@ function mount(panelCSS,nativeCSS,options={}) {
       }
       updateTheme()
       place()
-      const id=(open && tab==='thread' && picked) || tracking || route
+      const id=requestedId()
       const fixed=!!(tracking || (open && tab==='thread' && picked))
       const view={id,fixed,candidates:fixed?[]:hints,open,detail:!!peek,tab,days,query:open&&tab==='sessions'?query:'',page,offset,archived,token}
       const outbound=command;command=null
@@ -783,9 +808,12 @@ function mount(panelCSS,nativeCSS,options={}) {
         choices:hints.length,slot:slotInfo,fields:options.vscode?undefined:document.querySelectorAll('textarea,[contenteditable="true"],[role="textbox"]').length}}
     },
     update(next,version) {
-      checkPage()
-      if (version!==token) return false
+      if (!editor?.isConnected) place()
+      else checkPage()
+      const id=requestedId()
+      if (version!==token || (id && next.active && next.active!==id)) return false
       data=next
+      rememberReadings(next)
       settings=next.settings
       updateTheme()
       renderRail()

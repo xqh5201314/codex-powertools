@@ -124,6 +124,29 @@ TEST_UI="""
         checks.resizeDrops=dropped
         checks.resized=dropped===0 && Math.abs(indicator.getBoundingClientRect().left+
           indicator.getBoundingClientRect().width/2-innerWidth/2)<2 && shown(right.querySelector('.unit'))
+        // The send action can replace the rightmost control and leave both
+        // readings temporarily absent, even with the same route and editor.
+        const contextSample={tokens:473,capacity:1000,input:470,cached:440}
+        const statsFor=id=>deliver({active:id,context:contextSample,live:{...live,speed:12.6}})
+        statsFor('THREAD_ID')
+        await shot()
+        preview.dataset.modelPickerPending='true'
+        tools.lastElementChild.replaceWith(tools.lastElementChild.cloneNode(true))
+        checks.sendStable=true
+        for (const update of [{live:{...live,speed:null},context:null},{active:null},{live:null}]) {
+          deliver({...update,status:'inProgress'})
+          await shot();await shot()
+          if (!shown(indicator) || !left.textContent.includes('47.3%') || !right.textContent.includes('12.6') ||
+              !shown(left.querySelector('.reading')) || !shown(right.querySelector('.reading'))) checks.sendStable=false
+        }
+        preview.dataset.modelPickerPending='false'
+        deliver({context:{...contextSample,tokens:481},live:null})
+        checks.independent=left.textContent.includes('48.1%') && right.textContent.includes('12.6')
+        deliver({live:{...live,speed:17.2}})
+        checks.independent=checks.independent && left.textContent.includes('48.1%') && right.textContent.includes('17.2')
+        deliver({contextReset:true,live:null})
+        checks.reset=left.textContent.includes('待统计') && right.textContent.includes('17.2')
+        statsFor('THREAD_ID')
         window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP',altKey:true,shiftKey:true}))
         const body=root.querySelector('.body')
         const models=Array.from({length:50},(_,i)=>({name:'Test '+i,total:100,requests:1,input:100,cached:50}))
@@ -157,9 +180,10 @@ TEST_UI="""
           root.querySelector('.rail').hidden && pop.hidden && !root.querySelector('.ctx').textContent
         form.setAttribute('data-composer-placement','thread')
         portal.setAttribute('data-above-composer-conversation-id','TURN_ID')
-        await wait(100)
+        await wait(250)
         const changed=surface.poll()
-        checks.switched=changed.view.id==='TURN_ID' && root.querySelector('.rail').hidden &&
+        checks.switched=changed.view.id==='TURN_ID' && shown(indicator) &&
+          left.textContent.includes('待统计') && right.textContent.includes('待测速') &&
           !surface.update({active:'THREAD_ID',live,settings:{bar:true,theme:'system'}},old)
         // A size observer cannot see the translation of a constant-sized form.
         checks.narrowInline=narrowInline
@@ -172,8 +196,6 @@ TEST_UI="""
             samples.push(Math.round(r.top+r.height/2))
           }
         }
-        const contextSample={tokens:473,capacity:1000,input:470,cached:440}
-        const statsFor=id=>deliver({active:id,context:contextSample,live:{...live,speed:12.6}})
         for (const id of ['TURN_ID','THREAD_ID']) {
           portal.setAttribute('data-above-composer-conversation-id',id)
           const distance=settledY-68
@@ -261,6 +283,7 @@ TEST_UI="""
           final.right<trailing.getBoundingClientRect().left && field.getBoundingClientRect().top===rect.top &&
           field.getBoundingClientRect().height===rect.height && shown(left.querySelector('.reading')) && shown(right.querySelector('.reading'))
         if (!checks.clickOnly || !checks.context || !checks.chart || !checks.resized ||
+            !checks.sendStable || !checks.independent || !checks.reset ||
             !checks.popupStable || !checks.middle || !checks.bottom || !checks.home || !checks.switched ||
             !checks.inline || !checks.stableEntry || !checks.narrowInline || !checks.compact || !checks.tooSmall || !checks.stacked) {
           send({seq:9999999,bridge,scene:{checks,view:{id:'THREAD_ID',open:false}}})
@@ -293,11 +316,11 @@ exports.run=async function(){
   for (let i=0;i<48;i++) {
     await pause(400)
     const status=fs.readFileSync(process.env.CPT_RESULT,'utf8')
-    if (/client 9999999 .*"(clickOnly|context|chart|resized|stableEntry|narrowInline|compact|tooSmall|stacked|inline|popupStable|middle|bottom|home|switched)":false/.test(status))
+    if (/client 9999999 .*"(clickOnly|context|chart|resized|sendStable|independent|reset|stableEntry|narrowInline|compact|tooSmall|stacked|inline|popupStable|middle|bottom|home|switched)":false/.test(status))
       throw Error('Failed sidebar assertions')
     const doc=vscode.window.activeTextEditor?.document
     if (doc?.languageId==='diff' && doc.getText().includes('CPT_SAMPLE_ADDED')) {
-      note('PASS toolbar, click-only cards, continuous resize, narrow composer, context, chart, stable popup + middle + bottom scrolling, home, stale reply, two animated switches, turn lookup and diff editor')
+      note('PASS toolbar, pending send, independent readings, compaction, click-only cards, continuous resize, narrow composer, context, chart, stable popup + middle + bottom scrolling, home, stale reply, two animated switches, turn lookup and diff editor')
       return
     }
   }
